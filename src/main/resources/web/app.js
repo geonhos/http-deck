@@ -612,7 +612,7 @@ async function openDetail(k) {
   await renderDetail();
   if (window.matchMedia('(max-width: 899px)').matches) {
     const n = S.nodes.get(k).node;
-    setTab(n.type === 'request' && runResult(n.id) ? 'pane-res' : 'pane-req');
+    setTab(n.type === 'request' && statusOf(n.id) ? 'pane-res' : 'pane-req');
   }
 }
 
