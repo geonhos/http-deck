@@ -1,0 +1,17 @@
+### 상품 목록
+# @tag smoke items
+# @expect status 200
+# @expect json $.items size == 3
+# @expect json $.items[0].id == 10
+GET {{baseUrl}}/items
+
+### 상품 하나 조회
+# @tag items
+# @expect status 2xx
+# @expect json $.name == "사과"
+GET {{baseUrl}}/items/10
+
+### 없는 상품
+# @tag items
+# @expect status 404
+GET {{baseUrl}}/items/999

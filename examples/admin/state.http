@@ -1,0 +1,17 @@
+# 가짜 API를 고장 낸 상태로 바꾸거나 되돌립니다. 고장 나면 GET /items, GET /me, GET /health가 실패합니다.
+
+### 장애 켜기
+# @tag admin
+# @expect json $.broken == true
+POST {{baseUrl}}/admin/state
+Content-Type: application/json
+
+{"broken": true}
+
+### 장애 끄기
+# @tag admin
+# @expect json $.broken == false
+POST {{baseUrl}}/admin/state
+Content-Type: application/json
+
+{"broken": false}

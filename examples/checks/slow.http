@@ -1,0 +1,5 @@
+### 느린 응답
+# @tag slow
+# @expect status 200
+# @expect time < 5000
+GET {{baseUrl}}/slow?ms=800

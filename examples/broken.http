@@ -1,0 +1,8 @@
+### 같은 파일의 정상 요청
+# @expect status 200
+# @expect body contains "ok"
+GET {{baseUrl}}/health
+
+### 헤더가 깨진 요청 (파싱 오류)
+GET {{baseUrl}}/items
+Content-Type application/json

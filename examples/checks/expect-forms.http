@@ -1,0 +1,24 @@
+# 6장의 @expect 형식을 모두 씁니다. 모두 통과해야 합니다.
+
+### 모든 검증 형식
+# @tag checks
+# @expect status 200
+# @expect status 2xx
+# @expect header Content-Type contains json
+# @expect header X-Request-Id exists
+# @expect header X-Not-There not exists
+# @expect header X-Api-Version == "v1"
+# @expect json $.items[0].id == 10
+# @expect json $.items[0].id exists
+# @expect json $.missing not exists
+# @expect json $.items[1]["name"] != "admin"
+# @expect json $.total > 2
+# @expect json $.total < 4
+# @expect json $.total >= 3
+# @expect json $.total <= 3
+# @expect json $.items[2].name contains "체"
+# @expect json $.items size == 3
+# @expect body contains "사과"
+# @expect time < 5000
+# @expect time <= 5000
+GET {{baseUrl}}/items

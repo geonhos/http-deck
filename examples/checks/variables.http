@@ -1,0 +1,26 @@
+@greeting = 안녕하세요
+@echoPath = /echo
+
+### 파일 변수와 동적 변수
+# @name 변수 치환
+# @tag checks
+# @expect status 200
+# @expect json $.body contains "안녕하세요"
+# @expect json $.headers["x-trace-id"] exists
+# @expect json $.query == "page=1&size=20"
+POST {{baseUrl}}{{echoPath}}
+    ?page=1
+    &size=20
+Content-Type: application/json
+X-Trace-Id: {{$uuid}}
+Connection: keep-alive
+
+{"greeting": "{{greeting}}", "ts": {{$timestamp}}, "n": {{$randomInt}}}
+
+### 비밀값을 되돌려 주는 요청
+# @tag checks
+# @expect status 200
+# @expect header X-Echo-Key exists
+# @expect json $.headers["x-api-key"] exists
+GET {{baseUrl}}/echo?key={{apiKey}}
+X-Api-Key: {{apiKey}}

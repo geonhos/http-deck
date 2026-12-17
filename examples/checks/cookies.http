@@ -1,0 +1,8 @@
+### 쿠키 받기
+# @tag checks
+GET {{baseUrl}}/cookie/set
+
+### 쿠키 보내기 (같은 실행의 쿠키 저장소)
+# @tag checks
+# @expect json $.cookie contains "visited=yes"
+GET {{baseUrl}}/cookie/check
