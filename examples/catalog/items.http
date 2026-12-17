@@ -1,0 +1,44 @@
+@itemsPath = /items
+
+### 상품 목록 (모든 검증 형식)
+# @name 상품 목록
+# @tag smoke catalog
+# @expect status 200
+# @expect status 2xx
+# @expect header Content-Type contains json
+# @expect header X-Request-Id exists
+# @expect header X-Debug not exists
+# @expect header X-Api-Version == "v1"
+# @expect json $.items[0].id == 10
+# @expect json $.items size == 3
+# @expect json $.name != "admin"
+# @expect json $.total > 2
+# @expect json $.total >= 3
+# @expect json $.total < 4
+# @expect json $.total <= 3
+# @expect json $.items[1]["name"] contains "nan"
+# @expect json $.items[2].price exists
+# @expect json $.missing not exists
+# @expect body contains "apple"
+# @expect time < 5000
+# @expect time <= 5000
+GET {{baseUrl}}{{itemsPath}}
+    ?page=1
+    &size=3
+Accept: application/json
+
+### 일부러 틀린 기대값
+# @tag regression-demo
+# @expect json $.total == 99
+# @expect json $.items size == 5
+# @expect header X-Request-Id not exists
+GET {{baseUrl}}/items
+
+### 느린 응답
+# @tag slow
+# @expect status 200
+# @expect time < 20000
+GET {{baseUrl}}/slow?ms={{slowMs}}
+
+### 텍스트 응답 (암묵 검증)
+GET {{baseUrl}}/text

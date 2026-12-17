@@ -1,0 +1,3 @@
+### 정의되지 않은 변수
+# @tag missing-demo
+GET {{baseUrl}}/items?owner={{undefinedOwner}}

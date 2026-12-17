@@ -1,0 +1,26 @@
+### 주문용 로그인
+# @tag orders
+# @expect status 200
+# @capture orderToken = $.token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "{{password}}"}
+
+### 주문 목록
+# @tag orders
+# @expect status 200
+# @expect json $.count >= 1
+GET {{baseUrl}}/orders
+Authorization: Bearer {{orderToken}}
+
+### 주문 생성
+# @tag orders
+# @expect status 201
+# @expect json $.status == "created"
+POST {{baseUrl}}/orders
+Authorization: Bearer {{orderToken}}
+X-Api-Key: {{apiKey}}
+Content-Type: application/json
+
+< ./order.json

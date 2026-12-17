@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>http-deck</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="offline" class="offline" role="alert" hidden>
+  <span>⚠ 서버에 연결할 수 없습니다</span>
+  <button type="button" id="retry">다시 시도</button>
+</div>
+
+<header class="topbar">
+  <strong class="brand">http-deck</strong>
+  <label class="env">
+    <span>환경</span>
+    <select id="env" aria-label="환경 선택"></select>
+  </label>
+  <span id="envHint" class="hint" hidden></span>
+  <button type="button" id="runBtn" class="primary">보이는 요청 모두 실행</button>
+  <button type="button" id="reloadBtn">다시 읽기</button>
+  <button type="button" id="historyBtn">실행 기록</button>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="화면 칸">
+  <button type="button" role="tab" id="tab-nav" aria-controls="pane-nav" aria-selected="true">탐색</button>
+  <button type="button" role="tab" id="tab-req" aria-controls="pane-req" aria-selected="false">요청</button>
+  <button type="button" role="tab" id="tab-res" aria-controls="pane-res" aria-selected="false">결과</button>
+</nav>
+
+<main class="panes">
+  <section id="pane-nav" class="pane nav active" role="tabpanel" aria-labelledby="tab-nav">
+    <input id="search" type="search" placeholder="이름, 메서드, URL 검색" aria-label="요청 검색">
+    <div id="tags" class="tags" role="group" aria-label="태그 필터"></div>
+    <div id="statusFilter" class="status-filter" hidden></div>
+    <div id="treeMsg" class="tree-msg"></div>
+    <div id="tree" class="tree" role="tree" aria-label="요청 트리" aria-multiselectable="true"></div>
+  </section>
+  <section id="pane-req" class="pane req" role="tabpanel" aria-labelledby="tab-req" aria-live="polite">
+    <p class="empty">왼쪽 트리에서 요청을 고르세요.</p>
+  </section>
+  <section id="pane-res" class="pane res" role="tabpanel" aria-labelledby="tab-res">
+    <p class="empty">아직 실행하지 않았습니다</p>
+  </section>
+</main>
+
+<footer class="bottombar" id="bottom" aria-live="polite">
+  <div id="progress" class="progress" hidden>
+    <progress id="progressBar" value="0" max="1"></progress>
+    <span id="progressText"></span>
+    <span id="progressCurrent" class="current"></span>
+  </div>
+  <div id="summary" class="summary"></div>
+</footer>
+
+<div id="history" class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="historyTitle">실행 기록</h2>
+      <button type="button" id="historyClose" aria-label="닫기">닫기</button>
+    </div>
+    <div id="historyBody"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

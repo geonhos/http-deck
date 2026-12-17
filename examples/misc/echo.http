@@ -1,0 +1,41 @@
+### 비밀값 에코 (응답에 비밀값이 돌아와도 가려짐)
+# @tag secrets
+# @expect status 200
+# @expect json $.headers["x-api-key"] exists
+POST {{baseUrl}}/echo?key={{apiKey}}
+X-Api-Key: {{apiKey}}
+Content-Type: application/json
+
+{"password": "{{password}}", "id": "{{$uuid}}", "ts": {{$timestamp}}, "n": {{$randomInt}}}
+
+### 리다이렉트 따라가기
+# @tag misc
+# @expect status 200
+# @expect json $.total == 3
+GET {{baseUrl}}/redirect
+
+### 리다이렉트 그대로 받기
+# @tag misc
+# @no-redirect
+# @expect status 302
+# @expect header Location == "/items"
+GET {{baseUrl}}/redirect
+
+### 쿠키 받기
+# @tag misc
+GET {{baseUrl}}/cookie/set
+
+### 쿠키 확인 (같은 실행의 쿠키 저장소)
+# @tag misc
+# @expect status 200
+# @expect json $.session == "abc123"
+GET {{baseUrl}}/cookie/check
+
+### 응답 핸들러가 있는 요청 (핸들러는 실행하지 않음)
+# @tag misc
+GET {{baseUrl}}/health
+
+> {%
+  client.global.set("x", response.body);
+%}
+>> ./out.txt

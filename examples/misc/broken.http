@@ -1,0 +1,10 @@
+### 정상 요청 (같은 파일의 다른 요청이 깨져도 실행됨)
+# @tag broken-demo
+# @expect status 200
+GET {{baseUrl}}/health
+
+### 깨진 요청
+# @tag broken-demo
+# @expect status abc
+GET {{baseUrl}}/health
+This line is not a header
