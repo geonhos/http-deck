@@ -33,6 +33,7 @@ java -jar httpdeck.jar run <dir> --env <name> [--tag <tag>]... [--timeout <초>]
 ## 3. 제약
 
 - 런타임은 Java 25입니다. `javac --release 25`로 컴파일합니다.
+- QA PC에는 Java 25가 항상 있다고 가정합니다. 설치 안내와 번들 JRE는 만들지 않습니다.
 - 빌드에는 JDK 25 이상이 필요합니다. 개발 Mac에는 JDK 27(`/opt/homebrew/opt/openjdk`)이 있습니다.
 - `build.sh`와 `test.sh`는 `JAVA_HOME`의 `javac`를 씁니다. 버전이 25보다 낮으면 오류 메시지를 내고 멈춥니다.
 - 외부 라이브러리를 쓰지 않습니다. Gradle과 Maven도 쓰지 않습니다.
