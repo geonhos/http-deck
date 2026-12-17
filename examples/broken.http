@@ -1,0 +1,11 @@
+### 정상 요청
+# @expect status 200
+GET {{baseUrl}}/health
+
+### 검증 대상 오타
+# @expect statuss 200
+GET {{baseUrl}}/health
+
+### 잘못된 헤더
+GET {{baseUrl}}/health
+이건 헤더가 아닙니다

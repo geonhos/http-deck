@@ -1,0 +1,33 @@
+### 로그인 성공
+# @name login
+# @tag smoke auth
+# @expect status 200
+# @expect header Content-Type contains json
+# @expect json $.token exists
+# @expect time < 2000
+# @capture token = $.token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "{{password}}"}
+
+### 내 정보 조회
+# @tag smoke auth
+# @expect status 200
+# @expect json $.name == "QA 김"
+# @expect json $.roles size == 2
+# @expect json $.roles contains "qa"
+# @expect json $.email != "admin@example.com"
+# @expect header X-Request-Id exists
+GET {{baseUrl}}/me
+Authorization: Bearer {{token}}
+
+### 잘못된 비밀번호로 로그인
+# @tag auth
+# @expect status 401
+# @expect json $.error contains "invalid"
+# @expect json $.token not exists
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "wrong-password"}

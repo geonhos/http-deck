@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>http-deck</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="conn-banner" class="conn-banner" role="alert" hidden>
+  <span>⚠ 서버에 연결할 수 없습니다. <code>serve</code> 가 실행 중인지 확인하세요.</span>
+  <button type="button" id="retry-btn">다시 시도</button>
+</div>
+
+<header class="topbar">
+  <h1 class="brand">http-deck</h1>
+  <label class="env-label">환경
+    <select id="env-select" aria-label="환경 선택"></select>
+  </label>
+  <span id="env-hint" class="env-hint" hidden></span>
+  <span class="spacer"></span>
+  <button type="button" id="run-btn" class="primary">실행</button>
+  <button type="button" id="reload-btn" title="폴더를 다시 읽습니다">↻ 다시 읽기</button>
+  <button type="button" id="history-btn">☰ 실행 기록</button>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="화면 영역">
+  <button type="button" role="tab" id="tab-nav" data-pane="pane-nav" aria-controls="pane-nav">탐색</button>
+  <button type="button" role="tab" id="tab-req" data-pane="pane-req" aria-controls="pane-req">요청</button>
+  <button type="button" role="tab" id="tab-res" data-pane="pane-res" aria-controls="pane-res">결과</button>
+</nav>
+
+<main class="panes">
+  <section id="pane-nav" class="pane pane-nav" aria-label="탐색">
+    <input type="search" id="search" placeholder="이름, 메서드, URL 검색" aria-label="요청 검색">
+    <div id="tag-filter" class="tag-filter" role="group" aria-label="태그 필터 (하나라도 있으면 포함)"></div>
+    <div id="status-filter" class="status-filter" hidden></div>
+    <div id="tree" class="tree" role="tree" aria-label="요청 트리" aria-multiselectable="true"></div>
+    <p class="hint">↑↓ 이동 · ←→ 접기/펼치기 · Space 체크 · Enter 상세</p>
+  </section>
+  <section id="pane-req" class="pane pane-req" aria-label="요청"></section>
+  <section id="pane-res" class="pane pane-res" aria-label="결과"></section>
+</main>
+
+<footer id="bottombar" class="bottombar" aria-live="polite"></footer>
+
+<div id="history" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="dialog-head">
+      <h2 id="history-title">실행 기록</h2>
+      <button type="button" id="history-close" aria-label="닫기">✕ 닫기</button>
+    </div>
+    <div id="history-body" class="history-body"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

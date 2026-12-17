@@ -1,0 +1,33 @@
+@echoPath = /echo
+
+### 리다이렉트 따라가기
+# @expect status 200
+# @expect body contains "ok"
+GET {{baseUrl}}/redirect
+
+### 리다이렉트 그대로 받기
+# @no-redirect
+# @expect status 302
+# @expect header Location == "/health"
+GET {{baseUrl}}/redirect
+
+### API 키 보내기 (비밀값은 화면·기록에서 가려집니다)
+# @expect status 200
+# @expect json $.headers.X-api-key exists
+POST {{baseUrl}}{{echoPath}}
+X-Api-Key: {{apiKey}}
+Content-Type: text/plain
+
+id={{$uuid}} at={{$timestamp}} n={{$randomInt}}
+
+### 검색 (URL 이어 쓰기)
+# @expect status 404
+GET {{baseUrl}}/search
+    ?q=apple
+    &page=1
+
+### 느린 요청
+# @tag slow
+# @expect status 200
+# @expect time < 10000
+GET {{baseUrl}}/slow?ms=2000

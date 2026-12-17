@@ -1,0 +1,4 @@
+### 정의되지 않은 변수
+# @expect status 200
+GET {{baseUrl}}/items?owner={{ownerId}}
+X-Trace: {{traceId}}
