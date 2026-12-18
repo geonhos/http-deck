@@ -1,0 +1,30 @@
+### D2 note target 1
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=1
+
+### D2 note target 2
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=2
+
+### D2 note target 3
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=3
+
+### D2 note target 4
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=4
+
+### D2 note target 5
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=5
+
+### D2 note target 6
+# @tag d2
+# @expect status 200
+GET {{baseUrl}}/ok?d2=6
+

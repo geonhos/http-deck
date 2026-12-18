@@ -1,0 +1,41 @@
+@tier = file-level
+
+// 슬래시 주석도 주석입니다.
+### 파일 변수가 환경 변수보다 높음
+# @name fileVar
+# @tag syntax
+# @expect json $.headers["x-tier"] == "file-level"
+GET {{baseUrl}}/echo
+X-Tier: {{tier}}
+
+### URL 이어 쓰기
+# @tag syntax
+# @tag extra
+# @expect json $.slept == 10
+GET {{baseUrl}}/slow
+  ?ms=10
+
+### HTTP 버전 표기
+# @tag syntax
+# @expect status 200
+GET {{baseUrl}}/health HTTP/1.1
+
+### 메서드 생략은 GET
+# @tag syntax
+# @expect status 200
+{{baseUrl}}/health
+
+### 동적 변수
+# @tag syntax
+# @expect json $.headers["x-trace"] exists
+# @expect json $.query exists
+GET {{baseUrl}}/echo?ts={{$timestamp}}&r={{$randomInt}}
+X-Trace: {{$uuid}}
+
+### 파일 본문
+# @tag syntax
+# @expect json $.body contains "kit-payload"
+POST {{baseUrl}}/echo
+Content-Type: application/json
+
+< ./payload.json

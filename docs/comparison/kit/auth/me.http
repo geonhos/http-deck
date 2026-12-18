@@ -1,0 +1,19 @@
+### 내 정보 (토큰 사용, 고장 상태에서 500)
+# @name me
+# @tag regress auth
+# @expect status 200
+# @expect json $.name == "kit-user"
+GET {{baseUrl}}/me
+Authorization: Bearer {{token}}
+
+### 주문 목록 (토큰 사용, 고장 상태에서 빈 목록)
+# @tag regress auth
+# @expect status 200
+# @expect json $.orders size == 2
+GET {{baseUrl}}/orders
+Authorization: Bearer {{token}}
+
+### 토큰 없이 내 정보 (401이 정상)
+# @tag stable auth
+# @expect status 401
+GET {{baseUrl}}/me

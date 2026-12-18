@@ -1,0 +1,7 @@
+### D1x unicode escape
+# @tag d1x
+# @expect status 200
+POST {{baseUrl}}/d1/uescape
+Content-Type: application/json
+
+{"s": "{{umlautSecret}}"}

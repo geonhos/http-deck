@@ -1,0 +1,104 @@
+# 이 파일의 요청은 모두 실패해야 정상입니다 (상태와 무관).
+@path = /catalog
+
+### FAIL status 숫자 (200인데 201 기대)
+# @tag negative expect
+# @expect status 201
+GET {{baseUrl}}{{path}}
+
+### FAIL status 범위 (200인데 4xx 기대)
+# @tag negative expect
+# @expect status 4xx
+GET {{baseUrl}}{{path}}
+
+### FAIL header contains (json인데 xml 기대)
+# @tag negative expect
+# @expect header Content-Type contains xml
+GET {{baseUrl}}{{path}}
+
+### FAIL header exists (없는 헤더)
+# @tag negative expect
+# @expect header X-Missing-Header exists
+GET {{baseUrl}}{{path}}
+
+### FAIL header not exists (있는 헤더)
+# @tag negative expect
+# @expect header X-Request-Id not exists
+GET {{baseUrl}}{{path}}
+
+### FAIL header == (1인데 2 기대)
+# @tag negative expect
+# @expect header X-Kit-Version == 2
+GET {{baseUrl}}{{path}}
+
+### FAIL json ==
+# @tag negative expect
+# @expect json $.items[0].id == 11
+GET {{baseUrl}}{{path}}
+
+### FAIL json !=
+# @tag negative expect
+# @expect json $.name != "kit"
+GET {{baseUrl}}{{path}}
+
+### FAIL json >
+# @tag negative expect
+# @expect json $.total > 3
+GET {{baseUrl}}{{path}}
+
+### FAIL json <
+# @tag negative expect
+# @expect json $.total < 3
+GET {{baseUrl}}{{path}}
+
+### FAIL json >=
+# @tag negative expect
+# @expect json $.total >= 4
+GET {{baseUrl}}{{path}}
+
+### FAIL json <=
+# @tag negative expect
+# @expect json $.total <= 2
+GET {{baseUrl}}{{path}}
+
+### FAIL json exists (없는 경로)
+# @tag negative expect
+# @expect json $.items[0].missing exists
+GET {{baseUrl}}{{path}}
+
+### FAIL json not exists (있는 경로)
+# @tag negative expect
+# @expect json $.name not exists
+GET {{baseUrl}}{{path}}
+
+### FAIL json contains
+# @tag negative expect
+# @expect json $.name contains "zzz"
+GET {{baseUrl}}{{path}}
+
+### FAIL json size ==
+# @tag negative expect
+# @expect json $.items size == 4
+GET {{baseUrl}}{{path}}
+
+### FAIL body contains
+# @tag negative expect
+# @expect body contains "zzz"
+GET {{baseUrl}}{{path}}
+
+### FAIL time (300ms 지연인데 100ms 미만 기대)
+# @tag negative expect
+# @expect time < 100
+GET {{baseUrl}}/slow?ms=300
+
+### FAIL 여러 검증 중 하나만 실패 (실패가 목록 맨 위로 와야 함)
+# @tag negative expect
+# @expect status 200
+# @expect json $.name == "kit"
+# @expect json $.total == 99
+# @expect body contains "alpha"
+GET {{baseUrl}}{{path}}
+
+### FAIL 암묵 검증 (검증 없음, 404)
+# @tag negative expect implicit
+GET {{baseUrl}}/status/404

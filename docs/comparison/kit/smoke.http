@@ -1,0 +1,6 @@
+### 헬스 체크
+# @name health
+# @tag smoke stable
+# @expect status 200
+# @expect json $.status == "ok"
+GET {{baseUrl}}/health

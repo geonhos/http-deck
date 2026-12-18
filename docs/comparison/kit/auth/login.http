@@ -1,0 +1,20 @@
+### 로그인 성공
+# @name login
+# @tag smoke regress stable auth
+# @expect status 200
+# @expect json $.token exists
+# @capture token = $.token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{"username": "{{username}}", "password": "{{password}}"}
+
+### 로그인 실패 (잘못된 비밀번호, 401이 정상)
+# @tag stable auth
+# @expect status 401
+# @expect json $.error exists
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"username": "{{username}}", "password": "wrong-password"}

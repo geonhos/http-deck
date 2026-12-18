@@ -1,0 +1,13 @@
+### 항목 목록 (고장 상태에서 개수와 id가 틀림)
+# @tag regress items
+# @expect status 200
+# @expect json $.items size == 3
+# @expect json $.items[0].id == 10
+GET {{baseUrl}}/items
+
+### 최상위 배열 목록
+# @tag smoke stable items
+# @expect status 200
+# @expect json $ size == 3
+# @expect json $[0].name == "one"
+GET {{baseUrl}}/list

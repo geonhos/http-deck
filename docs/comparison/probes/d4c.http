@@ -1,0 +1,14 @@
+### D4c login
+# @tag d4c
+# @expect status 200
+# @capture token = $.token
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{}
+
+### D4c protected direct
+# @tag d4c
+# @expect status 200
+GET {{baseUrl}}/protected?via=direct
+Authorization: Bearer {{token}}

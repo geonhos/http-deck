@@ -1,0 +1,7 @@
+### D10 plain echo
+# @tag d10
+# @expect status 200
+POST {{baseUrl}}/d10
+Content-Type: application/json
+
+{"s": "{{plainSecret}}"}

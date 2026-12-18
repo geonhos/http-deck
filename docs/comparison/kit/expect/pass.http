@@ -1,0 +1,59 @@
+@path = /catalog
+
+### status 숫자
+# @tag stable expect
+# @expect status 200
+GET {{baseUrl}}{{path}}
+
+### status 범위
+# @tag stable expect
+# @expect status 2xx
+GET {{baseUrl}}{{path}}
+
+### header contains, exists, not exists, ==
+# @tag stable expect
+# @expect header Content-Type contains json
+# @expect header content-type contains JSON
+# @expect header X-Request-Id exists
+# @expect header X-Missing-Header not exists
+# @expect header X-Kit-Version == 1
+GET {{baseUrl}}{{path}}
+
+### json 비교 연산자
+# @tag stable expect
+# @expect json $.items[0].id == 10
+# @expect json $.items[0].name == "alpha"
+# @expect json $.items[0].active == true
+# @expect json $.items[1].active == false
+# @expect json $.items[0].note == null
+# @expect json $.items[0].price == 2.5
+# @expect json $.name != "admin"
+# @expect json $.items[1].price > 5
+# @expect json $.items[0].price < 3
+# @expect json $.total >= 3
+# @expect json $.total <= 3
+# @expect json $["name"] == "kit"
+GET {{baseUrl}}{{path}}
+
+### json exists, not exists, contains, size
+# @tag stable expect
+# @expect json $.items[0].id exists
+# @expect json $.items[0].missing not exists
+# @expect json $.name contains "ki"
+# @expect json $.items size == 3
+GET {{baseUrl}}{{path}}
+
+### body contains
+# @tag stable expect
+# @expect body contains "alpha"
+GET {{baseUrl}}{{path}}
+
+### time
+# @tag stable expect
+# @expect time < 2000
+# @expect time <= 5000
+GET {{baseUrl}}/health
+
+### 검증 없음 (암묵 검증 status < 400, 통과)
+# @tag stable expect implicit
+GET {{baseUrl}}/health

@@ -1,0 +1,10 @@
+### D9b deep status only
+# @tag d9b
+# @expect status 200
+GET {{baseUrl}}/deep?case=b
+X-Probe: {{plainSecret}}
+
+### D9b after
+# @tag d9b
+# @expect status 200
+GET {{baseUrl}}/ok?after=d9b

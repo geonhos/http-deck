@@ -1,0 +1,6 @@
+### 변수 우선순위: private 환경이 공개 환경과 $shared보다 높음
+# @tag precedence
+# @expect status 200
+# @expect json $.headers["x-tier"] == "private-dev"
+GET {{baseUrl}}/echo
+X-Tier: {{tier}}

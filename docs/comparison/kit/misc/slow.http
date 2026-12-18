@@ -1,0 +1,15 @@
+### 느린 요청 3초
+# @tag slow
+# @expect status 200
+# @expect json $.slept == 3000
+GET {{baseUrl}}/slow?ms=3000
+
+### 느린 요청 3초 (두 번째)
+# @tag slow
+# @expect status 200
+GET {{baseUrl}}/slow?ms=3000
+
+### 느린 요청 8초 (중지 버튼 확인용)
+# @tag slow
+# @expect status 200
+GET {{baseUrl}}/slow?ms=8000

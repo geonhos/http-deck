@@ -1,0 +1,7 @@
+### D8 top-level string
+# @tag d8
+# @expect status 200
+POST {{baseUrl}}/d8
+Content-Type: application/json
+
+{"s": "{{ampSecret}}"}

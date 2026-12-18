@@ -1,0 +1,12 @@
+### 리다이렉트를 따라감
+# @tag stable redirect
+# @expect status 200
+# @expect json $.status == "ok"
+GET {{baseUrl}}/redirect
+
+### 리다이렉트를 따라가지 않음
+# @tag stable redirect
+# @no-redirect
+# @expect status 302
+# @expect header Location contains /health
+GET {{baseUrl}}/redirect

@@ -1,0 +1,15 @@
+### D1 slash escape
+# @tag d1
+# @expect status 200
+POST {{baseUrl}}/d1/slash
+Content-Type: application/json
+
+{"s": "{{slashSecret}}"}
+
+### D1 utf8 raw
+# @tag d1
+# @expect status 200
+POST {{baseUrl}}/d1/utf8
+Content-Type: application/json
+
+{"s": "{{umlautSecret}}"}

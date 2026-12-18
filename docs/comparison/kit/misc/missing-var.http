@@ -1,0 +1,4 @@
+### 정의되지 않은 변수 (error가 정상)
+# @tag missing-var
+# @expect status 200
+GET {{baseUrl}}/echo?x={{undefinedVar}}

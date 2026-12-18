@@ -1,0 +1,7 @@
+### D6 mixed-case percent
+# @tag d6
+# @expect status 201
+POST {{baseUrl}}/d6
+Content-Type: application/json
+
+{"s": "{{umlautSecret}}"}

@@ -1,0 +1,10 @@
+### D9a deep json exists
+# @tag d9a
+# @expect json $[0] exists
+GET {{baseUrl}}/deep?case=a
+X-Probe: {{plainSecret}}
+
+### D9a after
+# @tag d9a
+# @expect status 200
+GET {{baseUrl}}/ok?after=d9a

@@ -1,0 +1,8 @@
+### D5a escaped ascii
+# @tag d5a
+# @expect body contains "x"
+# @expect header X-Echo contains "nope"
+POST {{baseUrl}}/d5a
+Content-Type: application/json
+
+{"s": "{{ampSecret}}"}

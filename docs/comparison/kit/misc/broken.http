@@ -1,0 +1,24 @@
+### 앞의 정상 요청
+# @tag broken-file
+# @expect status 200
+GET {{baseUrl}}/health
+
+### 파싱 오류 1 (알 수 없는 연산자)
+# @tag broken-file
+# @expect json $.status ~~ "ok"
+GET {{baseUrl}}/health
+
+### 뒤의 정상 요청
+# @tag broken-file
+# @expect status 200
+GET {{baseUrl}}/health
+
+### 파싱 오류 2 (@capture에 = 없음)
+# @tag broken-file
+# @capture token $.token
+GET {{baseUrl}}/health
+
+### 마지막 정상 요청
+# @tag broken-file
+# @expect json $.status == "ok"
+GET {{baseUrl}}/health
