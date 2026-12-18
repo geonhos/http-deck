@@ -100,6 +100,9 @@ public final class Main {
         if (!Files.isDirectory(o.dir)) {
             throw new UsageError("폴더가 없습니다: " + o.dir.toAbsolutePath());
         }
+        if (o.port < 0 || o.port > 65535) {
+            throw new UsageError("--port는 0~65535 사이여야 합니다");
+        }
         if (o.timeoutSec <= 0) {
             throw new UsageError("--timeout은 1 이상이어야 합니다");
         }

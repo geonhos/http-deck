@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Map;
 
 import static httpdeck.testing.Check.eq;
+import static httpdeck.testing.Check.contains;
 import static httpdeck.testing.Check.isTrue;
+import static httpdeck.testing.Check.notContains;
 
 public class WorkspaceTest {
     private static List<String> ids(List<RequestSpec> rs) {
@@ -81,5 +83,23 @@ public class WorkspaceTest {
         eq(0L, ((Number) ws.treeJson().get("requestCount")).longValue());
         isTrue(ws.env.names().isEmpty(), "no envs");
         isTrue(!ws.env.hasPublicFile, "no env file");
+    }
+
+    public void testSecretsInParseErrorsAreMasked() throws Exception {
+        Path dir = Files.createTempDirectory("httpdeck-mask");
+        Files.writeString(dir.resolve("http-client.private.env.json"), "{\"dev\": {\"pw\": \"hunter2-SECRET\"}}");
+        Files.writeString(dir.resolve("a.http"), "### hunter2-SECRET 이름\nGET http://x/\nbad header hunter2-SECRET\n"
+                + "\n### 응답 저장\n# @expect body contains \"hunter2-SECRET\"\nGET http://x/\n\n>> out-hunter2-SECRET.json\n");
+        Workspace ws = Workspace.load(dir);
+        String tree = Json.stringify(ws.treeJson());
+        notContains(tree, "hunter2-SECRET");
+        contains(tree, "bad header ***");
+        for (RequestSpec r : ws.requests) {
+            notContains(r.name, "hunter2");
+            notContains(String.join(" ", r.warnings), "hunter2");
+            notContains(String.join(" ", r.expectSources), "hunter2");
+            r.errors.forEach(p -> notContains(p.message(), "hunter2"));
+        }
+        ws.errors.forEach(p -> notContains(p.message(), "hunter2"));
     }
 }

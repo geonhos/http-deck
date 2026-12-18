@@ -39,6 +39,7 @@ public final class WebServer {
     private final RunStore store;
     private final RunManager runs;
     private HttpServer server;
+    private volatile int port;
 
     public WebServer(Path root, String defaultEnv, Duration timeout) {
         this.root = root.toAbsolutePath().normalize();
@@ -52,8 +53,10 @@ public final class WebServer {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", this::handle);
+        // Known before start(), so the first request already passes the Host check.
+        this.port = server.getAddress().getPort();
         server.start();
-        return server.getAddress().getPort();
+        return this.port;
     }
 
     public void stop() {
@@ -67,6 +70,7 @@ public final class WebServer {
         try (ex) {
             String path = ex.getRequestURI().getRawPath();
             try {
+                checkSameOrigin(ex);
                 if (path.startsWith("/api/")) {
                     api(ex, path.substring(5));
                 } else {
@@ -83,6 +87,35 @@ public final class WebServer {
         } catch (IOException e) {
             // client went away
         }
+    }
+
+    /**
+     * Blocks other web sites. The server only listens on 127.0.0.1, but a page the QA opens elsewhere can still
+     * send requests to it (CSRF), or read from it through a DNS name that points at 127.0.0.1 (DNS rebinding).
+     * So the Host header must name this server, and a state-changing request that carries an Origin must come
+     * from this server's own pages.
+     */
+    private void checkSameOrigin(HttpExchange ex) {
+        String host = ex.getRequestHeaders().getFirst("Host");
+        if (host == null || !allowedHosts().contains(host.toLowerCase(java.util.Locale.ROOT))) {
+            throw new HttpError(403, "허용하지 않는 Host입니다: " + host);
+        }
+        String method = ex.getRequestMethod();
+        if (method.equals("GET") || method.equals("HEAD")) {
+            return;
+        }
+        String origin = ex.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !allowedHosts().contains(stripScheme(origin.toLowerCase(java.util.Locale.ROOT)))) {
+            throw new HttpError(403, "다른 사이트에서 온 요청은 받지 않습니다: " + origin);
+        }
+    }
+
+    private Set<String> allowedHosts() {
+        return Set.of("127.0.0.1:" + port, "localhost:" + port, "[::1]:" + port);
+    }
+
+    private static String stripScheme(String origin) {
+        return origin.startsWith("http://") ? origin.substring("http://".length()) : "";
     }
 
     private static final class HttpError extends RuntimeException {
@@ -175,7 +208,11 @@ public final class WebServer {
         Map<String, Object> m = r.summaryJson();
         m.put("url", masker.mask(r.url));
         m.put("raw", masker.mask(r.raw));
-        m.put("expects", r.expectSources);
+        List<Object> expects = new ArrayList<>();
+        for (String x : r.expectSources) {
+            expects.add(masker.mask(x));
+        }
+        m.put("expects", expects);
         m.put("implicit", r.expects.isEmpty());
         List<Object> caps = new ArrayList<>();
         for (RequestSpec.Capture c : r.captures) {
@@ -206,6 +243,9 @@ public final class WebServer {
             if (method.equals("POST")) {
                 Map<String, Object> body = jsonBody(ex);
                 String env = Json.str(body, "env");
+                if (env != null && !env.isEmpty() && !ws.env.has(env)) {
+                    throw new HttpError(400, "없는 환경입니다: " + env);
+                }
                 Object selection = body.get("selection");
                 List<RequestSpec> specs;
                 try {

@@ -8,6 +8,7 @@ import java.util.List;
 import static httpdeck.testing.Check.contains;
 import static httpdeck.testing.Check.eq;
 import static httpdeck.testing.Check.isTrue;
+import static httpdeck.testing.Check.notContains;
 import static httpdeck.testing.Check.throwsA;
 
 public class AsserterTest {
@@ -123,5 +124,16 @@ public class AsserterTest {
         throwsA(IllegalArgumentException.class, () -> Expectation.parse("time > 5"));
         throwsA(IllegalArgumentException.class, () -> Expectation.parse("header X"));
         throwsA(IllegalArgumentException.class, () -> Expectation.parse("cookie a exists"));
+    }
+
+    public void testActualIsMaskedBeforeItIsShortened() {
+        String secret = "hunter2-SECRET-9f3a";
+        String body = "x".repeat(495) + secret;
+        Asserter.Response r = new Asserter.Response(200, List.<String[]>of(new String[]{"X-Key", "y".repeat(495) + secret}), body, 1);
+        httpdeck.env.Masker m = new httpdeck.env.Masker(List.of(secret));
+        for (String expect : List.of("body contains \"nope\"", "header X-Key contains nope", "json $ exists")) {
+            Asserter.Result res = Asserter.evaluateAll(List.of(Expectation.parse(expect)), r, m::mask).getFirst();
+            notContains(res.actual(), "hunter");
+        }
     }
 }

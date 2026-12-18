@@ -158,6 +158,10 @@ public class RunCommandIT {
         eq(2, r2.code(), r2.out());
         Fixture.Result r3 = Fixture.runJar("bogus");
         eq(2, r3.code(), r3.out());
+        Fixture.Result r4 = Fixture.runJar("serve", deck.toString(), "--port", "70000", "--no-open");
+        eq(2, r4.code(), r4.out());
+        contains(r4.out(), "--port");
+        notContains(r4.out(), "Exception");
     }
 
     public void test7TimeoutIsError() throws Exception {

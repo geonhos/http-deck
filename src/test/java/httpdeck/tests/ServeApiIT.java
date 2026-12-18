@@ -277,4 +277,47 @@ public class ServeApiIT {
         }
         contains(all, "***");
     }
+
+    /** Sends a raw HTTP/1.1 request so the Host header can be set (HttpClient does not allow it). */
+    private static int rawStatus(String method, String path, String host, String origin) throws Exception {
+        URI u = URI.create(base);
+        try (java.net.Socket s = new java.net.Socket(u.getHost(), u.getPort())) {
+            String req = method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n"
+                    + (origin == null ? "" : "Origin: " + origin + "\r\n")
+                    + "Content-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            String head = new String(s.getInputStream().readNBytes(12), StandardCharsets.US_ASCII);
+            return Integer.parseInt(head.substring(9, 12));
+        }
+    }
+
+    public void test8RejectsOtherSitesAndForeignHosts() throws Exception {
+        String self = URI.create(base).getAuthority();
+        // DNS rebinding: a foreign Host is refused for reads too.
+        eq(403, rawStatus("GET", "/api/tree", "evil.example:" + URI.create(base).getPort(), null));
+        eq(403, rawStatus("GET", "/", "evil.example", null));
+        eq(200, rawStatus("GET", "/api/tree", self, null));
+        eq(200, rawStatus("GET", "/api/ping", "localhost:" + URI.create(base).getPort(), null));
+        // CSRF: a cross-site POST is refused; the UI's own origin is accepted.
+        int before = Json.asList(getJson("/api/runs").get("runs")).size();
+        eq(403, rawStatus("POST", "/api/reload", self, "http://evil.example"));
+        eq(403, rawStatus("POST", "/api/reload", self, "null"));
+        HttpResponse<String> evil = send(HttpRequest.newBuilder(URI.create(base + "/api/runs"))
+                .header("Origin", "http://evil.example").header("Content-Type", "text/plain")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"env\":\"dev\",\"selection\":{\"kind\":\"all\"}}")));
+        eq(403, evil.statusCode());
+        eq(before, Json.asList(getJson("/api/runs").get("runs")).size(), "no run started");
+        eq(200, rawStatus("POST", "/api/reload", self, base));
+        HttpResponse<String> own = send(HttpRequest.newBuilder(URI.create(base + "/api/reload"))
+                .header("Origin", base).POST(HttpRequest.BodyPublishers.noBody()));
+        eq(200, own.statusCode(), own.body());
+    }
+
+    public void test9UnknownEnvIsRejected() throws Exception {
+        HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(base + "/api/runs"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"env\":\"nope\",\"selection\":{\"kind\":\"all\"}}")));
+        eq(400, r.statusCode(), r.body());
+        contains(r.body(), "nope");
+    }
 }

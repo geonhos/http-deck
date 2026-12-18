@@ -112,6 +112,7 @@ public final class Workspace {
             RequestSpec.Problem p = new RequestSpec.Problem(rel, 0, "파일을 읽을 수 없습니다: " + e.getMessage());
             pf = new HttpFileParser.ParsedFile(rel, List.of(), Map.of(), List.of(p));
         }
+        pf = maskTexts(pf);
         files.add(pf);
         requests.addAll(pf.requests());
         errors.addAll(pf.errors());
@@ -127,6 +128,30 @@ public final class Workspace {
         }
         return Json.obj("type", "file", "name", f.getFileName().toString(), "path", rel,
                 "count", pf.requests().size(), "errors", errs, "children", children);
+    }
+
+    /**
+     * Masks secrets in text that is only shown, never sent: parse error messages quote the offending line, and a
+     * {@code .http} file may contain a secret value written out literally. URL, headers and body stay unmasked
+     * because they are sent; every place that shows them masks them itself.
+     */
+    private HttpFileParser.ParsedFile maskTexts(HttpFileParser.ParsedFile pf) {
+        for (RequestSpec r : pf.requests()) {
+            r.name = masker.mask(r.name);
+            r.unsupported = masker.mask(r.unsupported);
+            r.errors.replaceAll(this::maskProblem);
+            r.warnings.replaceAll(masker::mask);
+            r.expectSources.replaceAll(masker::mask);
+        }
+        List<RequestSpec.Problem> errs = new ArrayList<>();
+        for (RequestSpec.Problem p : pf.errors()) {
+            errs.add(maskProblem(p));
+        }
+        return new HttpFileParser.ParsedFile(pf.file(), pf.requests(), pf.fileVars(), errs);
+    }
+
+    private RequestSpec.Problem maskProblem(RequestSpec.Problem p) {
+        return new RequestSpec.Problem(p.file(), p.line(), masker.mask(p.message()));
     }
 
     public Map<String, Object> treeJson() {

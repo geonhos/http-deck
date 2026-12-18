@@ -41,7 +41,7 @@ public final class RunManager {
     /** Starts a run in the background and returns its record immediately. */
     public RunRecord start(String env, String scope, List<RequestSpec> specs, String rerunOf) {
         Workspace ws = workspace.get();
-        RunRecord run = Runner.prepare(env, scope, specs);
+        RunRecord run = Runner.prepare(env, scope, specs, ws.masker);
         run.rerunOf = rerunOf;
         store.save(run);
         AtomicBoolean stop = new AtomicBoolean(false);
@@ -50,7 +50,7 @@ public final class RunManager {
         worker.submit(() -> {
             try {
                 new Runner(ws, timeout, store).execute(run, copy, stop);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | StackOverflowError e) {
                 System.err.println("실행 중 오류: " + e);
                 synchronized (run) {
                     run.state = RunRecord.STOPPED;
@@ -66,7 +66,7 @@ public final class RunManager {
     /** Runs synchronously (for the {@code run} command). */
     public RunRecord runNow(String env, String scope, List<RequestSpec> specs) throws Exception {
         Workspace ws = workspace.get();
-        RunRecord run = Runner.prepare(env, scope, specs);
+        RunRecord run = Runner.prepare(env, scope, specs, ws.masker);
         store.save(run);
         Future<?> f = worker.submit(() -> new Runner(ws, timeout, store).execute(run, specs, new AtomicBoolean(false)));
         f.get();

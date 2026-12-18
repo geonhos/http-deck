@@ -27,6 +27,9 @@ public final class HttpFileParser {
     private static final Pattern DIRECTIVE = Pattern.compile("^@([A-Za-z][\\w-]*)(?:\\s+(.*))?$");
     private static final Pattern CAPTURE = Pattern.compile("^([A-Za-z_][\\w.-]*)\\s*=\\s*(\\S.*)$");
     private static final Pattern HEADER = Pattern.compile("^([!#$%&'*+.^_`|~0-9A-Za-z-]+)\\s*:\\s?(.*)$");
+    /** A URL without scheme, such as {@code api.example.com/x} or {@code localhost:8080}: http:// is added when sent. */
+    private static final Pattern HOST_URL = Pattern.compile(
+            "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+)(:\\d+)?([/?#].*)?$");
 
     private HttpFileParser() {}
 
@@ -265,7 +268,7 @@ public final class HttpFileParser {
     }
 
     private static boolean looksLikeUrl(String s) {
-        return s.contains("://") || s.startsWith("{{") || s.startsWith("/") || s.startsWith("localhost");
+        return s.contains("://") || s.startsWith("{{") || s.startsWith("/") || HOST_URL.matcher(s).matches();
     }
 
     private static String cleanBody(RequestSpec r, List<String> bodyLines, int firstLine) {

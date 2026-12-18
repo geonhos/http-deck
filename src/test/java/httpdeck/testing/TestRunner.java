@@ -21,6 +21,7 @@ public final class TestRunner {
             "httpdeck.tests.AsserterTest",
             "httpdeck.tests.MaskingTest",
             "httpdeck.tests.WorkspaceTest",
+            "httpdeck.tests.RunnerIT",
             "httpdeck.tests.RunCommandIT",
             "httpdeck.tests.ServeApiIT",
     };

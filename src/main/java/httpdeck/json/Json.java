@@ -227,9 +227,13 @@ public final class Json {
 
     // ---------------------------------------------------------------- parsing
 
+    /** Deepest nesting the parser accepts; deeper input is rejected instead of overflowing the stack. */
+    public static final int MAX_DEPTH = 512;
+
     private static final class Parser {
         final String s;
         int pos;
+        int depth;
 
         Parser(String s) {
             this.s = s;
@@ -257,9 +261,9 @@ public final class Json {
             char c = s.charAt(pos);
             switch (c) {
                 case '{':
-                    return object();
+                    return nested(true);
                 case '[':
-                    return array();
+                    return nested(false);
                 case '"':
                     return string();
                 case 't':
@@ -273,6 +277,17 @@ public final class Json {
                         return number();
                     }
                     throw error("알 수 없는 글자 '" + c + "'");
+            }
+        }
+
+        Object nested(boolean isObject) {
+            if (++depth > MAX_DEPTH) {
+                throw error("JSON 중첩이 너무 깊습니다(최대 " + MAX_DEPTH + "단계)");
+            }
+            try {
+                return isObject ? object() : array();
+            } finally {
+                depth--;
             }
         }
 

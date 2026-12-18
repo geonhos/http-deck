@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+import static httpdeck.testing.Check.contains;
 import static httpdeck.testing.Check.eq;
 import static httpdeck.testing.Check.isTrue;
 import static httpdeck.testing.Check.throwsA;
@@ -75,5 +76,12 @@ public class JsonTest {
         throwsA(IllegalArgumentException.class, () -> JsonPath.parse("$.items[*]"));
         throwsA(IllegalArgumentException.class, () -> JsonPath.parse("$..id"));
         throwsA(IllegalArgumentException.class, () -> JsonPath.parse("$.a["));
+    }
+
+    public void testDeepNestingIsRejectedNotStackOverflow() {
+        Json.parse("[".repeat(Json.MAX_DEPTH) + "]".repeat(Json.MAX_DEPTH));
+        Json.JsonException e = throwsA(Json.JsonException.class, () -> Json.parse("[".repeat(200_000)));
+        contains(e.getMessage(), "중첩");
+        throwsA(Json.JsonException.class, () -> Json.parse("{\"a\":".repeat(Json.MAX_DEPTH + 1) + "1" + "}".repeat(Json.MAX_DEPTH + 1)));
     }
 }

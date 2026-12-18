@@ -173,4 +173,16 @@ public class ParserTest {
         List<RequestSpec> rs = parse("// comment\nGET https://example.com\n");
         eq(1, rs.size());
     }
+
+    public void testUrlWithoutSchemeOrMethodIsGet() {
+        RequestSpec r = parse("api.example.com/users?id=1\n").getFirst();
+        isTrue(r.errors.isEmpty(), "no parse error: " + r.errors);
+        eq("GET", r.method);
+        eq("api.example.com/users?id=1", r.url);
+        RequestSpec h = parse("example.com:8080/x HTTP/1.1\n").getFirst();
+        isTrue(h.errors.isEmpty(), "no parse error: " + h.errors);
+        eq("example.com:8080/x", h.url);
+        RequestSpec bad = parse("### x\nnot a request line\n").getFirst();
+        isTrue(!bad.errors.isEmpty(), "garbage is still an error");
+    }
 }

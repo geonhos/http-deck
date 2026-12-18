@@ -57,19 +57,19 @@ public final class Runner {
     }
 
     /** Creates a run record with every result pending. */
-    public static RunRecord prepare(String env, String scope, List<RequestSpec> specs) {
-        RunRecord run = RunRecord.create(env, scope);
+    public static RunRecord prepare(String env, String scope, List<RequestSpec> specs, Masker masker) {
+        RunRecord run = RunRecord.create(env, masker.mask(scope));
         int i = 0;
         for (RequestSpec s : specs) {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("index", i++);
             r.put("id", s.id);
-            r.put("name", s.name);
+            r.put("name", masker.mask(s.name));
             r.put("file", s.file);
             r.put("line", s.line);
             r.put("status", "pending");
             r.put("method", s.method);
-            r.put("url", s.url);
+            r.put("url", masker.mask(s.url));
             r.put("note", "");
             run.results.add(r);
         }
@@ -97,8 +97,15 @@ public final class Runner {
                     run.current = i;
                     res.put("status", "running");
                 }
-                Map<String, Object> out = runOne(spec, envVars, captures, masker,
-                        spec.noRedirect ? noFollow : follow, stop);
+                Map<String, Object> out;
+                try {
+                    out = runOne(spec, envVars, captures, masker, spec.noRedirect ? noFollow : follow, stop);
+                } catch (RuntimeException | StackOverflowError e) {
+                    // One bad request or response must not end the whole run.
+                    out = new LinkedHashMap<>();
+                    out.put("status", "error");
+                    out.put("error", masker.mask("요청을 처리하지 못했습니다: " + e));
+                }
                 synchronized (run) {
                     res.putAll(out);
                     run.durationMs = (System.nanoTime() - started) / 1_000_000;
@@ -281,7 +288,7 @@ public final class Runner {
         });
 
         Asserter.Response ar = new Asserter.Response(resp.statusCode(), respHeaders, fullBody, timeMs);
-        List<Asserter.Result> results = Asserter.evaluateAll(spec.expects, ar);
+        List<Asserter.Result> results = Asserter.evaluateAll(spec.expects, ar, masker::mask);
         List<Object> asserts = new ArrayList<>();
         boolean allPass = true;
         for (Asserter.Result r : results) {
@@ -319,13 +326,18 @@ public final class Runner {
             }
         }
 
-        boolean truncated = bytes.length > MAX_BODY_BYTES;
-        String storedBody = truncated ? new String(bytes, 0, MAX_BODY_BYTES, cs) : fullBody;
+        // Mask before cutting so a secret that crosses the cut cannot leave a readable prefix.
+        String storedBody = maskJsonEscapes(masker.mask(fullBody), masker, warnings);
+        byte[] maskedBytes = storedBody.getBytes(cs);
+        boolean truncated = maskedBytes.length > MAX_BODY_BYTES;
+        if (truncated) {
+            storedBody = new String(maskedBytes, 0, MAX_BODY_BYTES, cs);
+        }
 
         out.put("status", allPass ? "pass" : "fail");
         out.put("responseCode", resp.statusCode());
         out.put("responseHeaders", maskedRespHeaders);
-        out.put("responseBody", masker.mask(storedBody));
+        out.put("responseBody", storedBody);
         out.put("truncated", truncated);
         out.put("responseSize", bytes.length);
         out.put("timeMs", timeMs);
@@ -334,6 +346,29 @@ public final class Runner {
         out.put("captures", captured);
         out.put("warnings", maskAll(masker, warnings));
         return out;
+    }
+
+    /**
+     * A JSON body can hide a secret behind escapes such as {@code \\u0068}: the raw text does not match, but the UI
+     * and the report decode the JSON when they pretty-print it. If the decoded JSON still holds a secret, store
+     * the re-serialized, masked JSON instead of the raw text.
+     */
+    static String maskJsonEscapes(String masked, Masker masker, List<String> warnings) {
+        String t = masked.trim();
+        if (!(t.startsWith("{") || t.startsWith("["))) {
+            return masked;
+        }
+        try {
+            String decoded = Json.stringify(Json.parse(t));
+            String again = masker.mask(decoded);
+            if (!again.equals(decoded)) {
+                warnings.add("응답 JSON의 이스케이프 안에 비밀값이 있어 본문을 다시 써서 가렸습니다");
+                return again;
+            }
+        } catch (Json.JsonException e) {
+            // not JSON: the raw masking is all there is to do
+        }
+        return masked;
     }
 
     private static List<String> maskAll(Masker masker, List<String> l) {
@@ -384,6 +419,14 @@ public final class Runner {
         return StandardCharsets.UTF_8;
     }
 
+    /**
+     * A body line {@code < path} (with a space) or {@code <./path}. A line such as {@code </user>} is XML,
+     * not a file reference.
+     */
+    static boolean isFileRef(String t) {
+        return (t.startsWith("< ") && t.length() > 2) || t.startsWith("<./") || t.startsWith("<../");
+    }
+
     /** Replaces body lines {@code < ./path} with the file content, relative to the .http file. */
     public static String inlineFiles(RequestSpec spec) throws IOException {
         if (spec.body == null || spec.body.isEmpty()) {
@@ -394,7 +437,7 @@ public final class Runner {
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
             String t = line.trim();
-            if (t.startsWith("< ") || (t.startsWith("<") && t.length() > 1 && (t.charAt(1) == '.' || t.charAt(1) == '/'))) {
+            if (isFileRef(t)) {
                 String p = t.substring(1).trim();
                 Path path = spec.baseDir == null ? Path.of(p) : spec.baseDir.resolve(p).normalize();
                 sb.append(Files.readString(path, StandardCharsets.UTF_8));

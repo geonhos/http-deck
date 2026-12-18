@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /** Evaluates expectations against a response. */
 public final class Asserter {
@@ -35,17 +36,25 @@ public final class Asserter {
     private static final int MAX_ACTUAL = 500;
 
     public static List<Result> evaluateAll(List<Expectation> expectations, Response r) {
+        return evaluateAll(expectations, r, UnaryOperator.identity());
+    }
+
+    /**
+     * @param mask applied to response text before it is shortened for the "actual" column, so a secret cut in
+     *             half by the shortening is still hidden
+     */
+    public static List<Result> evaluateAll(List<Expectation> expectations, Response r, UnaryOperator<String> mask) {
         List<Expectation> list = expectations.isEmpty() ? List.of(Expectation.implicit()) : expectations;
         JsonBody body = new JsonBody(r.body());
         List<Result> out = new ArrayList<>();
         for (Expectation e : list) {
-            out.add(evaluate(e, r, body));
+            out.add(evaluate(e, r, body, mask));
         }
         return out;
     }
 
     public static Result evaluate(Expectation e, Response r) {
-        return evaluate(e, r, new JsonBody(r.body()));
+        return evaluate(e, r, new JsonBody(r.body()), UnaryOperator.identity());
     }
 
     /** Parses the body as JSON at most once. */
@@ -73,7 +82,7 @@ public final class Asserter {
         }
     }
 
-    private static Result evaluate(Expectation e, Response r, JsonBody body) {
+    private static Result evaluate(Expectation e, Response r, JsonBody body, UnaryOperator<String> mask) {
         String expected = e.expectedText();
         return switch (e.kind) {
             case IMPLICIT -> new Result("status < 400", expected, String.valueOf(r.status()), r.status() < 400, true);
@@ -90,16 +99,16 @@ public final class Asserter {
                 String needle = e.value instanceof String s ? s : Json.stringify(e.value);
                 String text = r.body() == null ? "" : r.body();
                 boolean ok = text.contains(needle);
-                yield new Result(e.source, expected, ok ? "포함함" : "포함하지 않음: " + clip(text), ok, false);
+                yield new Result(e.source, expected, ok ? "포함함" : "포함하지 않음: " + clip(mask.apply(text)), ok, false);
             }
-            case HEADER -> header(e, r, expected);
-            case JSON -> json(e, body, expected);
+            case HEADER -> header(e, r, expected, mask);
+            case JSON -> json(e, body, expected, mask);
         };
     }
 
-    private static Result header(Expectation e, Response r, String expected) {
+    private static Result header(Expectation e, Response r, String expected, UnaryOperator<String> mask) {
         List<String> values = r.header(e.target);
-        String actual = values.isEmpty() ? "(없음)" : clip(String.join(", ", values));
+        String actual = values.isEmpty() ? "(없음)" : clip(mask.apply(String.join(", ", values)));
         boolean ok = switch (e.op) {
             case "exists" -> !values.isEmpty();
             case "not exists" -> values.isEmpty();
@@ -116,12 +125,12 @@ public final class Asserter {
         return new Result(e.source, expected, actual, ok, false);
     }
 
-    private static Result json(Expectation e, JsonBody body, String expected) {
+    private static Result json(Expectation e, JsonBody body, String expected, UnaryOperator<String> mask) {
         if (!body.ok()) {
-            return new Result(e.source, expected, "(JSON 아님) " + clip(body.text == null ? "" : body.text), false, false);
+            return new Result(e.source, expected, "(JSON 아님) " + clip(mask.apply(body.text == null ? "" : body.text)), false, false);
         }
         JsonPath.Found f = e.path.eval(body.value);
-        String actual = f.found() ? clip(Json.stringify(f.value())) : "(없음)";
+        String actual = f.found() ? clip(mask.apply(Json.stringify(f.value()))) : "(없음)";
         boolean ok;
         switch (e.op) {
             case "exists" -> ok = f.found();
