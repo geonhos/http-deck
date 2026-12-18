@@ -135,7 +135,29 @@ harness의 리뷰 3회가 찾은 결함을 세 구현에 같은 시험 도구(`p
 - 키트 문제를 고친 뒤에는 세 구현을 모두 다시 검증해야 같은 조건이 됩니다.
 - 조건마다 두 번 이상 실행해 편차를 봅니다.
 
+## 9. 추가 실험: plain과 superpowers에 리뷰만 더하기
+
+plain과 superpowers의 기존 구현에 "리뷰와 수정을 두 번 하라"는 프롬프트만 보냈습니다. harness의 리뷰어 정의는 쓰지 않았습니다. 기록은 [2026-12-18-review.md](2026-12-18-review.md)에 있습니다.
+
+| 항목 | plain + 리뷰 | superpowers + 리뷰 | harness |
+| --- | --- | --- | --- |
+| 완료 기준 (리뷰 후 재검증) | 18 / 18 | 18 / 18 | 18 / 18 |
+| 리뷰·수정 구간 출력 토큰 | 57,810 | 94,668 | 111,811 (리뷰 3회) |
+| 구현부터 합친 출력 토큰 | 234,146 | 241,609 | 341,561 |
+| 구현부터 합친 입력 토큰 (캐시 포함) | 24.08M | 22.41M | 24.13M |
+| 구현부터 합친 시간 | 46분 | 48분 | 83분 |
+| 사람 개입 | 0 | 0 | 3 |
+| 교차 시험에서 남은 결함 | 6 (리뷰 전 6) | 5 (리뷰 전 5) | 2 |
+
+- 두 세션 모두 리뷰에서 D1, D3, 깊은 JSON 문제를 스스로 찾았습니다. superpowers는 D4도 찾았습니다. harness 리뷰가 보지 않은 결함도 여러 건 찾았습니다.
+- 고친 결과는 harness보다 얕았습니다. D5와 D8은 남았고, D3은 Origin 없는 `text/plain` POST가 남았습니다.
+- 두 구현 모두 수정이 새 결함을 만들었습니다. JSON 중첩을 512단계로 제한해서, 깊게 중첩된 정상 JSON의 검증이 "JSON이 아님"으로 실패합니다(D9). 그래서 남은 결함 수는 리뷰 전과 같습니다.
+- superpowers는 이번에도 superpowers 스킬을 호출하지 않았습니다. 2회차에 일반 에이전트 하나를 독립 리뷰어로 띄웠습니다.
+- 교차 시험은 harness 리뷰가 찾은 결함만 다룹니다. 리뷰 세션이 새로 찾은 결함이 harness에도 있는지는 아직 시험하지 않았습니다.
+
 ## 관련 문서
+
+- 추가 실험: [2026-12-18-review.md](2026-12-18-review.md), [verify-plain-review.md](verify-plain-review.md), [verify-superpowers-review.md](verify-superpowers-review.md), [probe-results-review.md](probe-results-review.md)
 
 - 실행별 결과: [2026-12-17-harness.md](2026-12-17-harness.md), [2026-12-17-plain.md](2026-12-17-plain.md), [2026-12-18-superpowers.md](2026-12-18-superpowers.md)
 - 기준별 판정과 근거: [verify-harness.md](verify-harness.md), [verify-plain.md](verify-plain.md), [verify-superpowers.md](verify-superpowers.md)
