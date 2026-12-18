@@ -22,6 +22,8 @@ public final class Workspace {
     private final Map<String, RequestDef> byId = new LinkedHashMap<>();
     private final Map<String, Map<String, String>> fileVars = new LinkedHashMap<>();
     private final List<Map<String, Object>> errors = new ArrayList<>();
+    /** 지금 읽고 있는 폴더들(위쪽 경로)의 실제 경로. 심볼릭 링크 순환을 끊는 데 씁니다. */
+    private final java.util.Set<Path> ancestors = new java.util.HashSet<>();
 
     private Workspace(Path root) {
         this.root = root;
@@ -53,6 +55,22 @@ public final class Workspace {
 
     /** 폴더 노드. .http 가 없는 폴더는 null 입니다. 폴더 먼저, 그다음 파일, 각각 이름순. */
     private Map<String, Object> folder(Path dir, String rel) {
+        Path real;
+        try {
+            real = dir.toRealPath();
+        } catch (IOException e) {
+            real = dir;
+        }
+        // 심볼릭 링크가 위쪽 폴더를 가리키면 끝없이 돌므로 건너뜁니다. 순환이 아닌 링크는 그대로 읽습니다.
+        if (!ancestors.add(real)) return null;
+        try {
+            return readFolder(dir, rel);
+        } finally {
+            ancestors.remove(real);
+        }
+    }
+
+    private Map<String, Object> readFolder(Path dir, String rel) {
         List<Path> dirs = new ArrayList<>(), files = new ArrayList<>();
         try (Stream<Path> s = Files.list(dir)) {
             s.forEach(p -> {

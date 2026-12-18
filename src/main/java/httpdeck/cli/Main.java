@@ -193,7 +193,7 @@ public final class Main {
         out.println("실행 기록: " + saved);
         if (o.report != null) {
             Map<String, Object> run = (Map<String, Object>) Json.parse(Json.write(json));
-            String html = envs.masker().mask(Report.html(run, RunStore.compare(run, store.all())));
+            String html = envs.masker().mask(Report.html(run, RunStore.compare(run, store.all()), envs.masker()));
             try {
                 Path rp = Path.of(o.report);
                 if (rp.getParent() != null) Files.createDirectories(rp.getParent());

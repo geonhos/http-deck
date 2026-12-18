@@ -91,7 +91,14 @@ public final class Runner {
                 } else if (def.unsupported) {
                     result = skipped(i, id, def, "미지원 문법이라 실행하지 않았습니다");
                 } else {
-                    result = send(i, def, run.env, captures, def.noRedirect ? noFollow : follow);
+                    try {
+                        result = send(i, def, run, captures, def.noRedirect ? noFollow : follow);
+                    } catch (RuntimeException | StackOverflowError e) {
+                        // 요청 하나의 예기치 못한 오류가 실행 전체를 멈추지 않게 합니다.
+                        result = base(i, id, def);
+                        result.put("status", "error");
+                        result.put("error", "처리 중 오류: " + e);
+                    }
                 }
                 run.add(castMap(masker.maskDeep(result)));
                 run.durationMs = (System.nanoTime() - t0) / 1_000_000;
@@ -164,7 +171,8 @@ public final class Runner {
         return m;
     }
 
-    private Map<String, Object> send(int index, RequestDef def, String env, Map<String, String> captures, HttpClient client) {
+    private Map<String, Object> send(int index, RequestDef def, RunState run, Map<String, String> captures, HttpClient client) {
+        String env = run.env;
         Map<String, Object> m = base(index, def.id, def);
         @SuppressWarnings("unchecked")
         List<String> warnings = (List<String>) m.get("warnings");
@@ -227,8 +235,22 @@ public final class Runner {
 
         long start = System.nanoTime();
         HttpResponse<byte[]> resp;
+        java.util.concurrent.CompletableFuture<HttpResponse<byte[]>> future = client.sendAsync(rb.build(), HttpResponse.BodyHandlers.ofByteArray());
+        run.inFlight = future;
         try {
-            resp = client.send(rb.build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (run.stopRequested) future.cancel(true); // stop() 이 inFlight 를 넣기 직전에 불렸을 때
+            try {
+                resp = future.get();
+            } catch (java.util.concurrent.CancellationException e) {
+                return stoppedInFlight(m, start);
+            } catch (java.util.concurrent.ExecutionException e) {
+                Throwable c = e.getCause();
+                if (c instanceof java.util.concurrent.CancellationException) return stoppedInFlight(m, start);
+                if (c instanceof IOException io) throw io;
+                throw new IOException(c == null ? "알 수 없는 오류" : c.toString(), c);
+            } finally {
+                run.inFlight = null;
+            }
         } catch (HttpConnectTimeoutException e) {
             return error(m, start, "연결 시간 초과 (" + timeout.toSeconds() + "초)");
         } catch (HttpTimeoutException e) {
@@ -253,8 +275,10 @@ public final class Runner {
         byte[] raw = resp.body() == null ? new byte[0] : resp.body();
         Charset cs = charset(resp.headers().firstValue("content-type").orElse(""));
         String fullBody = new String(raw, cs);
-        boolean truncated = raw.length > MAX_BODY;
-        String storedBody = truncated ? new String(Arrays.copyOf(raw, MAX_BODY), cs) : fullBody;
+        // 자르기 전에 가립니다. 경계에 걸린 비밀값의 앞부분은 나중에 가릴 수 없습니다.
+        byte[] maskedRaw = masker.mask(fullBody).getBytes(cs);
+        boolean truncated = maskedRaw.length > MAX_BODY;
+        String storedBody = new String(truncated ? Arrays.copyOf(maskedRaw, MAX_BODY) : maskedRaw, cs);
 
         Map<String, Object> rr = new LinkedHashMap<>();
         rr.put("status", resp.statusCode());
@@ -271,7 +295,7 @@ public final class Runner {
         for (String e : def.expects) exps.add(Expectation.parse(e));
         if (exps.isEmpty()) exps.add(Expectation.implicit());
         for (Expectation e : exps) {
-            AssertionResult ar = e.evaluate(data);
+            AssertionResult ar = e.evaluate(data, masker::mask);
             allPass &= ar.pass();
             assertions.add(ar.toJson());
         }
@@ -299,6 +323,14 @@ public final class Runner {
             }
             m.put("captured", captured);
         }
+        return m;
+    }
+
+    /** 중지로 취소한 요청: 결과를 모르므로 skipped 로 둡니다. */
+    private static Map<String, Object> stoppedInFlight(Map<String, Object> m, long start) {
+        m.put("timeMs", (System.nanoTime() - start) / 1_000_000);
+        m.put("status", "skipped");
+        m.put("error", "실행을 중지해서 응답을 기다리지 않았습니다");
         return m;
     }
 
@@ -354,10 +386,12 @@ public final class Runner {
         return orderIds(want);
     }
 
-    /** 요청이 쓰지만 환경·파일 변수·동적 변수로는 풀 수 없는(= @capture 로 채워야 하는) 변수. */
+    /**
+     * 요청이 쓰는 변수 이름(파일 변수 안에서 쓰는 이름 포함, 동적 변수 제외).
+     * 실행 중에는 @capture 값이 환경·파일 변수보다 우선하므로, 환경에 자리표시 값이 있어도 앞 요청이 만들 수 있는 변수입니다.
+     */
     public Set<String> captureVarsNeeded(RequestDef def, String env) {
         Map<String, String> fv = ws.fileVars(def.file);
-        Resolver res = new Resolver(Map.of(), fv, envs, env);
         Set<String> refs = new LinkedHashSet<>(Resolver.referenced(def.url));
         for (String[] h : def.headers) {
             refs.addAll(Resolver.referenced(h[0]));
@@ -365,16 +399,11 @@ public final class Runner {
         }
         if (def.bodyFile == null) refs.addAll(Resolver.referenced(def.body));
         Set<String> out = new LinkedHashSet<>();
-        Set<String> seen = new LinkedHashSet<>();
         List<String> work = new ArrayList<>(refs);
         while (!work.isEmpty()) {
             String n = work.remove(0);
-            if (!seen.add(n)) continue;
-            if (fv.containsKey(n)) {
-                work.addAll(Resolver.referenced(fv.get(n)));
-            } else if (!res.resolvableWithoutCapture(n)) {
-                out.add(n);
-            }
+            if (n.startsWith("$") || !out.add(n)) continue;
+            if (fv.containsKey(n)) work.addAll(Resolver.referenced(fv.get(n)));
         }
         return out;
     }

@@ -293,10 +293,13 @@ function renderTree() {
     return;
   }
   if (!S.focusKey || !rows.some((r) => keyOf(r.n) === S.focusKey)) S.focusKey = keyOf(rows[0].n);
+  // 실행 중 진행 상황으로 트리를 다시 그려도 키보드 포커스를 잃지 않게 합니다.
+  const hadFocus = box.contains(document.activeElement);
   const frag = document.createDocumentFragment();
   for (const { n, depth } of rows) frag.appendChild(renderRow(n, depth));
   box.innerHTML = '';
   box.appendChild(frag);
+  if (hadFocus) focusRow(false);
 }
 
 function renderRow(n, depth) {

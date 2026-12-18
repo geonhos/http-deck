@@ -1,5 +1,6 @@
 package httpdeck.store;
 
+import httpdeck.env.Masker;
 import httpdeck.json.Json;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,13 @@ public final class Report {
             "pass", "● 통과", "fail", "✕ 실패", "error", "⚠ 오류", "skipped", "– 건너뜀");
 
     public static String html(Map<String, Object> run, Map<String, String> compare) {
+        return html(run, compare, Masker.none());
+    }
+
+    /** masker: 본문을 보기 좋게 풀면(JSON 이스케이프 해제) 가려지지 않은 비밀값이 드러날 수 있으므로 HTML 이스케이프 전에 가립니다. */
+    @SuppressWarnings("unchecked")
+    public static String html(Map<String, Object> run, Map<String, String> compare, Masker masker) {
+        run = (Map<String, Object>) masker.maskDeep(run);
         StringBuilder sb = new StringBuilder();
         Map<?, ?> counts = (Map<?, ?>) run.get("counts");
         List<?> results = (List<?>) run.get("results");
@@ -97,7 +105,7 @@ public final class Report {
                     Map<?, ?> hm = (Map<?, ?>) h;
                     sb.append(esc(hm.get("name"))).append(": ").append(esc(hm.get("value"))).append('\n');
                 }
-                sb.append('\n').append(esc(prettyBody(String.valueOf(resp.get("body")))));
+                sb.append('\n').append(esc(masker.mask(prettyBody(String.valueOf(resp.get("body"))))));
                 if (Boolean.TRUE.equals(resp.get("truncated"))) sb.append("\n… (256 KB 넘어서 잘림)");
                 sb.append("</pre></details>");
             }

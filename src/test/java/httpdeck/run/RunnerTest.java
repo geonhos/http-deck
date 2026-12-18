@@ -220,4 +220,50 @@ public class RunnerTest {
             isTrue(Files.list(store.dir()).anyMatch(p -> p.getFileName().toString().matches("\\d{8}-\\d{6}-[0-9a-f]{8}\\.json")), "file name");
         }
     }
+
+    @Test
+    public void rerunIncludesProducerEvenWhenEnvHasPlaceholder() throws Exception {
+        try (Fake api = Fake.start()) {
+            Path d = ws(api, LOGIN + """
+                    ### me
+                    # @expect status 200
+                    GET {{base}}/me
+                    Authorization: Bearer {{token}}
+                    """);
+            // 환경에 자리표시 값이 있어도 실행 중에는 앞 요청의 @capture 값이 이깁니다.
+            Files.writeString(d.resolve("http-client.env.json"),
+                    "{\"dev\":{\"base\":\"" + api.base() + "\",\"email\":\"qa@example.com\",\"token\":\"placeholder\"}}");
+            Workspace w = Workspace.load(d);
+            Runner r = new Runner(w, Environments.load(d), Duration.ofSeconds(5));
+            List<Object> results = List.of(Map.of("requestId", "a.http#2", "status", "fail"));
+            eq(List.of("a.http#1", "a.http#2"), r.rerunIds("dev", results));
+        }
+    }
+
+    @Test
+    public void stopInterruptsRequestInFlight() throws Exception {
+        try (Fake api = Fake.start()) {
+            Path d = ws(api, """
+                    ### slow
+                    GET {{base}}/slow?ms=4000
+
+                    ### after
+                    GET {{base}}/health
+                    """);
+            Workspace w = Workspace.load(d);
+            Runner r = new Runner(w, Environments.load(d), Duration.ofSeconds(10));
+            RunState s = new RunState("dev", "test", r.idsForTags(List.of()));
+            Thread t = new Thread(() -> r.execute(s, null));
+            long t0 = System.nanoTime();
+            t.start();
+            Thread.sleep(300);
+            s.stop();
+            t.join(10_000);
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            isTrue(ms < 2000, "stop should end the run quickly, took " + ms + " ms");
+            eq("stopped", s.toJson().get("status"));
+            eq("skipped", result(s, 0).get("status"), String.valueOf(result(s, 0).get("error")));
+            eq("skipped", result(s, 1).get("status"));
+        }
+    }
 }

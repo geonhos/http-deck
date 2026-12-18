@@ -47,6 +47,7 @@ public final class WebServer {
         return t;
     });
     private HttpServer server;
+    private volatile int port;
 
     public WebServer(Path root, Duration timeout, String defaultEnv) {
         this.root = root.toAbsolutePath().normalize();
@@ -63,6 +64,7 @@ public final class WebServer {
 
     public int start(int port) throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        this.port = server.getAddress().getPort(); // 요청을 받기 전에 정해 둡니다 (checkOrigin 이 씁니다).
         server.createContext("/", this::handle);
         server.setExecutor(Executors.newFixedThreadPool(8, r -> {
             Thread t = new Thread(r, "httpdeck-web");
@@ -70,7 +72,7 @@ public final class WebServer {
             return t;
         }));
         server.start();
-        return server.getAddress().getPort();
+        return this.port;
     }
 
     public void stop() {
@@ -96,6 +98,7 @@ public final class WebServer {
             String path = ex.getRequestURI().getRawPath();
             String method = ex.getRequestMethod();
             try {
+                checkOrigin(ex, method);
                 if (!path.startsWith("/api/")) {
                     serveStatic(ex, path);
                     return;
@@ -133,8 +136,16 @@ public final class WebServer {
                         report(ex, id, q.containsKey("inline"));
                     } else if ((nm = NOTE.matcher(rest)).matches() && method.equals("PUT")) {
                         Object body = readJson(ex);
-                        Object note = body instanceof Map<?, ?> bm ? bm.get("note") : null;
-                        json(ex, 200, saveNote(id, Integer.parseInt(nm.group(1)), note == null ? "" : String.valueOf(note)));
+                        if (!(body instanceof Map<?, ?> bm)) throw new HttpError(400, "본문은 {note} 객체여야 합니다");
+                        Object note = bm.get("note");
+                        if (note != null && !(note instanceof String)) throw new HttpError(400, "note 는 문자열이어야 합니다");
+                        int index;
+                        try {
+                            index = Integer.parseInt(nm.group(1));
+                        } catch (NumberFormatException e) {
+                            throw new HttpError(404, "결과 번호가 없습니다: " + nm.group(1));
+                        }
+                        json(ex, 200, saveNote(id, index, note == null ? "" : (String) note));
                     } else {
                         throw new HttpError(404, "없는 API 입니다: " + method + " " + path);
                     }
@@ -192,8 +203,18 @@ public final class WebServer {
         m.put("captures", caps);
         m.put("noRedirect", r.noRedirect);
 
-        // 치환 미리보기: capture 값은 아직 없으므로, 앞 요청의 @capture 가 만드는 변수는 따로 표시합니다.
-        Resolver res = new Resolver(Map.of(), w.fileVars(r.file), e, env);
+        // 치환 미리보기: capture 값은 아직 없으므로, 앞 요청의 @capture 가 만드는 변수는 {{이름}} 그대로 두고 따로 표시합니다.
+        // 실행 중에는 capture 값이 환경·파일 변수보다 우선하므로 환경에 자리표시 값이 있어도 마찬가지입니다.
+        Set<String> produced = new LinkedHashSet<>();
+        for (RequestDef p : w.requests()) {
+            if (p == r) break;
+            for (RequestDef.Capture c : p.captures) produced.add(c.var());
+        }
+        Set<String> pendingVars = new LinkedHashSet<>(new Runner(w, e, timeout).captureVarsNeeded(r, env));
+        pendingVars.retainAll(produced);
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        for (String v : pendingVars) placeholders.put(v, "{{" + v + "}}");
+        Resolver res = new Resolver(placeholders, w.fileVars(r.file), e, env);
         Set<String> missing = new LinkedHashSet<>();
         Map<String, Object> preview = new LinkedHashMap<>();
         Resolver.Resolved url = res.resolve(r.url);
@@ -215,13 +236,8 @@ public final class WebServer {
             missing.addAll(b.missing());
             preview.put("body", b.masked());
         }
-        Set<String> produced = new LinkedHashSet<>();
-        for (RequestDef p : w.requests()) {
-            if (p == r) break;
-            for (RequestDef.Capture c : p.captures) produced.add(c.var());
-        }
-        List<String> pending = new ArrayList<>(), undefined = new ArrayList<>();
-        for (String v : missing) (produced.contains(v) ? pending : undefined).add(v);
+        List<String> pending = new ArrayList<>(pendingVars), undefined = new ArrayList<>();
+        for (String v : missing) if (!pendingVars.contains(v)) undefined.add(v);
         m.put("preview", preview);
         m.put("missing", undefined);
         m.put("pendingCaptures", pending);
@@ -242,7 +258,7 @@ public final class WebServer {
         return Map.of("runId", launch(env, scope, ids, null).id);
     }
 
-    private RunState launch(String env, String scope, List<String> ids, String rerunOf) {
+    private synchronized RunState launch(String env, String scope, List<String> ids, String rerunOf) {
         if (!active.isEmpty()) throw new HttpError(409, "이미 실행 중입니다. 끝나거나 중지한 뒤 다시 실행하세요.");
         Environments e = envs;
         if (env != null && !e.names().contains(env)) throw new HttpError(400, "없는 환경입니다: " + env);
@@ -320,7 +336,7 @@ public final class WebServer {
 
     private void report(HttpExchange ex, String id, boolean inline) throws IOException {
         Map<String, Object> run = loadRun(id);
-        String html = envs.masker().mask(Report.html(run, RunStore.compare(run, store.all())));
+        String html = envs.masker().mask(Report.html(run, RunStore.compare(run, store.all()), envs.masker()));
         byte[] b = html.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
         if (!inline) ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"httpdeck-report-" + id + ".html\"");
@@ -329,6 +345,28 @@ public final class WebServer {
     }
 
     // ---------- 도우미 ----------
+
+    /**
+     * DNS 리바인딩과 다른 사이트의 요청(CSRF)을 막습니다.
+     * Host 는 이 서버의 루프백 주소여야 하고, 상태를 바꾸는 요청에 Origin 이 있으면 같은 출처여야 합니다.
+     */
+    private void checkOrigin(HttpExchange ex, String method) {
+        String host = ex.getRequestHeaders().getFirst("Host");
+        if (host == null || !isLocal(host.trim().toLowerCase(), "", port)) throw new HttpError(403, "허용하지 않는 Host 입니다");
+        if (method.equals("GET") || method.equals("HEAD")) return;
+        String origin = ex.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !isLocal(origin.trim().toLowerCase(), "http://", port)) {
+            throw new HttpError(403, "다른 출처에서 온 요청은 허용하지 않습니다");
+        }
+    }
+
+    static boolean isLocal(String value, String scheme, int port) {
+        for (String h : List.of("127.0.0.1", "localhost", "[::1]")) {
+            if (value.equals(scheme + h + ":" + port)) return true;
+            if (port == 80 && value.equals(scheme + h)) return true; // 기본 포트면 브라우저가 포트를 생략합니다.
+        }
+        return false;
+    }
 
     private static Map<String, String> query(String raw) {
         Map<String, String> m = new LinkedHashMap<>();

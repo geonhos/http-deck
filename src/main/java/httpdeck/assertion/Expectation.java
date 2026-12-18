@@ -145,6 +145,11 @@ public final class Expectation {
     }
 
     public AssertionResult evaluate(ResponseData r) {
+        return evaluate(r, java.util.function.UnaryOperator.identity());
+    }
+
+    /** display: 실제값 글자를 줄이기 전에 적용합니다(비밀값 가림). 잘린 비밀값 앞부분은 나중에 가릴 수 없기 때문입니다. */
+    public AssertionResult evaluate(ResponseData r, java.util.function.UnaryOperator<String> display) {
         String expected = expectedText();
         String exprLabel = implicit ? "status < 400 (암묵 검증)" : expr;
         switch (target) {
@@ -164,7 +169,7 @@ public final class Expectation {
             case "body" -> {
                 String needle = text(value);
                 boolean ok = r.body() != null && r.body().contains(needle);
-                return new AssertionResult(exprLabel, expected, ok ? "포함함" : "포함하지 않음: " + abbreviate(r.body()), ok, false);
+                return new AssertionResult(exprLabel, expected, ok ? "포함함" : "포함하지 않음: " + abbreviate(r.body() == null ? null : display.apply(r.body())), ok, false);
             }
             case "header" -> {
                 String actual = r.header(subject);

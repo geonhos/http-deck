@@ -118,6 +118,9 @@ public final class Json {
         sb.append('"');
     }
 
+    private static final java.util.regex.Pattern NUMBER =
+            java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
+
     private static final class Parser {
         final String s;
         int i;
@@ -157,11 +160,20 @@ public final class Json {
             return v;
         }
 
+        /** 너무 깊은 중첩은 재귀 파서의 스택을 넘치게 하므로 오류로 처리합니다. */
+        static final int MAX_DEPTH = 512;
+        int depth;
+
+        void enter() {
+            if (++depth > MAX_DEPTH) throw err("중첩이 너무 깊습니다 (최대 " + MAX_DEPTH + ")");
+        }
+
         Map<String, Object> object() {
+            enter();
             Map<String, Object> m = new LinkedHashMap<>();
             i++;
             ws();
-            if (peek() == '}') { i++; return m; }
+            if (peek() == '}') { i++; depth--; return m; }
             while (true) {
                 ws();
                 if (peek() != '"') throw err("키는 문자열이어야 합니다");
@@ -174,23 +186,24 @@ public final class Json {
                 ws();
                 char c = peek();
                 if (c == ',') { i++; continue; }
-                if (c == '}') { i++; return m; }
+                if (c == '}') { i++; depth--; return m; }
                 throw err("',' 또는 '}' 이(가) 필요합니다");
             }
         }
 
         List<Object> array() {
+            enter();
             List<Object> l = new ArrayList<>();
             i++;
             ws();
-            if (peek() == ']') { i++; return l; }
+            if (peek() == ']') { i++; depth--; return l; }
             while (true) {
                 ws();
                 l.add(value());
                 ws();
                 char c = peek();
                 if (c == ',') { i++; continue; }
-                if (c == ']') { i++; return l; }
+                if (c == ']') { i++; depth--; return l; }
                 throw err("',' 또는 ']' 이(가) 필요합니다");
             }
         }
@@ -220,12 +233,8 @@ public final class Json {
                         case 'r' -> sb.append('\r');
                         case 't' -> sb.append('\t');
                         case 'u' -> {
-                            if (i + 4 > s.length()) throw err("잘못된 \\u 이스케이프");
-                            try {
-                                sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-                            } catch (NumberFormatException ex) {
-                                throw err("잘못된 \\u 이스케이프");
-                            }
+                            if (i + 4 > s.length() || !s.substring(i, i + 4).matches("[0-9A-Fa-f]{4}")) throw err("잘못된 \\u 이스케이프");
+                            sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
                             i += 4;
                         }
                         default -> throw err("잘못된 이스케이프 \\" + e);
@@ -238,6 +247,7 @@ public final class Json {
             }
         }
 
+        /** RFC 8259 숫자 문법: -?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)? */
         Object number() {
             int start = i;
             if (s.charAt(i) == '-') i++;
@@ -249,6 +259,8 @@ public final class Json {
                 else break;
             }
             String num = s.substring(start, i);
+            // 오류 메시지에 값을 넣지 않습니다. private 환경 파일의 비밀값이 화면에 나올 수 있습니다.
+            if (!NUMBER.matcher(num).matches()) throw err("잘못된 숫자");
             try {
                 if (!fractional) {
                     BigInteger bi = new BigInteger(num);
@@ -257,7 +269,7 @@ public final class Json {
                 }
                 return new BigDecimal(num);
             } catch (NumberFormatException e) {
-                throw err("잘못된 숫자 " + num);
+                throw err("잘못된 숫자");
             }
         }
     }

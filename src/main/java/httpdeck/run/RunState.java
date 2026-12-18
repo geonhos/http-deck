@@ -22,6 +22,8 @@ public final class RunState {
     volatile boolean stopRequested;
     volatile long durationMs;
     public String rerunOf;
+    /** 지금 보내고 있는 요청. 중지하면 취소해서 시간 초과까지 기다리지 않게 합니다. */
+    volatile java.util.concurrent.Future<?> inFlight;
 
     public RunState(String env, String scope, List<String> ids) {
         this.id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
@@ -31,7 +33,11 @@ public final class RunState {
         this.startedAt = OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS);
     }
 
-    public void stop() { stopRequested = true; }
+    public void stop() {
+        stopRequested = true;
+        java.util.concurrent.Future<?> f = inFlight;
+        if (f != null) f.cancel(true);
+    }
 
     public boolean running() { return status.equals("running"); }
 

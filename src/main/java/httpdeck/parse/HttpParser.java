@@ -72,6 +72,50 @@ public final class HttpParser {
         }
     }
 
+    /** http-deck 주석(@name, @tag, @expect, @capture, @no-redirect)이면 r 에 반영하고 true. @name 은 호출한 쪽이 처리합니다. */
+    private static boolean annotation(RequestDef r, String c, int ln) {
+        String word = c.split("\\s+", 2)[0];
+        switch (word) {
+            case "@name" -> { return true; }
+            case "@tag" -> {
+                for (String tag : c.substring(4).trim().split("[\\s,]+")) {
+                    if (!tag.isEmpty() && !r.tags.contains(tag)) r.tags.add(tag);
+                }
+                return true;
+            }
+            case "@expect" -> {
+                String e = c.substring(7).trim();
+                try {
+                    Expectation.parse(e);
+                    r.expects.add(e);
+                    r.expectLines.add(ln);
+                } catch (IllegalArgumentException ex) {
+                    r.fail(ln, "@expect 오류: " + ex.getMessage());
+                }
+                return true;
+            }
+            case "@capture" -> {
+                Matcher m = CAPTURE.matcher(c.substring(8).trim());
+                if (!m.matches()) {
+                    r.fail(ln, "@capture 형식은 '변수 = $.경로' 입니다: " + c);
+                } else {
+                    try {
+                        JsonPath.validate(m.group(2).trim());
+                        r.captures.add(new RequestDef.Capture(m.group(1), m.group(2).trim()));
+                    } catch (IllegalArgumentException ex) {
+                        r.fail(ln, "@capture 오류: " + ex.getMessage());
+                    }
+                }
+                return true;
+            }
+            case "@no-redirect" -> {
+                r.noRedirect = true;
+                return true;
+            }
+            default -> { return false; }
+        }
+    }
+
     private static boolean isComment(String t) { return t.startsWith("#") || t.startsWith("//"); }
 
     private static String commentText(String t) {
@@ -96,42 +140,8 @@ public final class HttpParser {
             if (FILE_VAR.matcher(t).matches()) continue;
             if (isComment(t)) {
                 String c = commentText(t);
-                int ln = i + 1;
-                if (c.startsWith("@name ") || c.equals("@name")) {
-                    explicitName = c.substring(5).trim();
-                    annotated = true;
-                } else if (c.startsWith("@tag")) {
-                    annotated = true;
-                    for (String tag : c.substring(4).trim().split("[\\s,]+")) {
-                        if (!tag.isEmpty() && !r.tags.contains(tag)) r.tags.add(tag);
-                    }
-                } else if (c.startsWith("@expect")) {
-                    annotated = true;
-                    String e = c.substring(7).trim();
-                    try {
-                        Expectation.parse(e);
-                        r.expects.add(e);
-                        r.expectLines.add(ln);
-                    } catch (IllegalArgumentException ex) {
-                        r.fail(ln, "@expect 오류: " + ex.getMessage());
-                    }
-                } else if (c.startsWith("@capture")) {
-                    annotated = true;
-                    Matcher m = CAPTURE.matcher(c.substring(8).trim());
-                    if (!m.matches()) {
-                        r.fail(ln, "@capture 형식은 '변수 = $.경로' 입니다: " + c);
-                    } else {
-                        try {
-                            JsonPath.validate(m.group(2).trim());
-                            r.captures.add(new RequestDef.Capture(m.group(1), m.group(2).trim()));
-                        } catch (IllegalArgumentException ex) {
-                            r.fail(ln, "@capture 오류: " + ex.getMessage());
-                        }
-                    }
-                } else if (c.equals("@no-redirect")) {
-                    annotated = true;
-                    r.noRedirect = true;
-                }
+                if (c.startsWith("@name ") || c.equals("@name")) explicitName = c.substring(5).trim();
+                if (annotation(r, c, i + 1)) annotated = true;
                 continue;
             }
             break;
@@ -188,7 +198,16 @@ public final class HttpParser {
             String t = line.trim();
             if (t.isEmpty()) { i++; break; }
             if (t.startsWith(">")) break; // 응답 핸들러가 본문 없이 바로 옴
-            if (isComment(t)) continue;
+            if (isComment(t)) {
+                // 요청 줄 뒤(헤더 사이)에 쓴 http-deck 주석도 반영합니다. 조용히 버리면 검증이 빠집니다.
+                String c = commentText(t);
+                if (c.startsWith("@name ")) {
+                    String n = c.substring(5).trim();
+                    if (!n.isEmpty()) r.name = n;
+                }
+                annotation(r, c, i + 1);
+                continue;
+            }
             Matcher m = HEADER.matcher(t);
             if (m.matches()) {
                 r.headers.add(new String[] {m.group(1), m.group(2).trim()});
@@ -215,7 +234,7 @@ public final class HttpParser {
                 }
                 continue;
             }
-            if (t.startsWith("> ") || (t.startsWith(">") && t.length() > 1 && !t.startsWith(">=") && t.endsWith(".js"))) {
+            if (isHandlerFile(t)) {
                 r.warnings.add("미지원 스크립트: 응답 핸들러 " + t.substring(1).trim() + " 는 실행하지 않습니다 (" + relPath + ":" + (i + 1) + ")");
                 continue;
             }
@@ -236,6 +255,13 @@ public final class HttpParser {
         }
         r.raw = join(lines, from, to).replaceAll("\\s+$", "");
         return r;
+    }
+
+    /** `> ./script.js` 형태의 응답 핸들러 파일 줄. `> 인용문` 같은 일반 본문 줄은 아닙니다. */
+    private static boolean isHandlerFile(String t) {
+        if (!t.startsWith(">") || t.startsWith(">>")) return false;
+        String rest = t.substring(1).trim();
+        return !rest.isEmpty() && !rest.contains(" ") && rest.endsWith(".js");
     }
 
     private static boolean looksLikeUrl(String s) {

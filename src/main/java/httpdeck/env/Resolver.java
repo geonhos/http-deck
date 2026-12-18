@@ -38,18 +38,15 @@ public final class Resolver {
         return out;
     }
 
-    /** capture 없이 이 변수를 풀 수 있는지(파일 변수, 환경, 동적 변수). */
-    public boolean resolvableWithoutCapture(String name) {
-        if (name.startsWith("$")) return isDynamic(name);
-        if (fileVars.containsKey(name)) return resolve(fileVars.get(name), 0, false).missing().isEmpty();
-        return envVars.containsKey(name);
-    }
-
     public Resolved resolve(String template) {
-        return resolve(template, 0, true);
+        return resolve(template, Set.of());
     }
 
-    private Resolved resolve(String template, int depth, boolean useCaptures) {
+    /**
+     * expanding: 지금 펼치고 있는 파일 변수 이름들. `@baseUrl = {{baseUrl}}/v1` 처럼 자기 이름을 쓰면
+     * 안쪽 이름은 파일 변수가 아니라 그 아래 단계(환경 값)로 풉니다. 서로 참조하는 순환도 같은 방식으로 끊습니다.
+     */
+    private Resolved resolve(String template, Set<String> expanding) {
         Set<String> missing = new LinkedHashSet<>();
         if (template == null) return new Resolved(null, null, missing);
         StringBuilder real = new StringBuilder(), masked = new StringBuilder();
@@ -61,26 +58,30 @@ public final class Resolver {
             last = m.end();
             String name = m.group(1);
             String r = null, mk = null;
+            boolean viaFileVar = false;
             if (name.startsWith("$")) {
                 r = dynamic(name);
                 mk = r;
-            } else if (useCaptures && captures.containsKey(name)) {
+            } else if (captures.containsKey(name)) {
                 r = captures.get(name);
                 mk = r;
-            } else if (fileVars.containsKey(name) && depth < 10) {
-                Resolved inner = resolve(fileVars.get(name), depth + 1, useCaptures);
-                if (inner.missing().isEmpty()) {
-                    r = inner.real();
-                    mk = inner.masked();
+            } else if (fileVars.containsKey(name) && !expanding.contains(name)) {
+                viaFileVar = true;
+                Set<String> inner = new LinkedHashSet<>(expanding);
+                inner.add(name);
+                Resolved in = resolve(fileVars.get(name), inner);
+                if (in.missing().isEmpty()) {
+                    r = in.real();
+                    mk = in.masked();
                 } else {
-                    missing.addAll(inner.missing());
+                    missing.addAll(in.missing());
                 }
             } else if (envVars.containsKey(name)) {
                 r = envVars.get(name);
                 mk = secretNames.contains(name) ? Masker.MASK : r;
             }
             if (r == null) {
-                if (!(fileVars.containsKey(name) && depth < 10)) missing.add(name);
+                if (!viaFileVar) missing.add(name);
                 real.append(m.group());
                 masked.append(m.group());
             } else {
@@ -91,11 +92,6 @@ public final class Resolver {
         real.append(template.substring(last));
         masked.append(template.substring(last));
         return new Resolved(real.toString(), masked.toString(), missing);
-    }
-
-    private static boolean isDynamic(String name) {
-        return name.equals("$uuid") || name.equals("$timestamp") || name.equals("$randomInt")
-                || name.equals("$random.uuid") || name.equals("$isoTimestamp");
     }
 
     private static String dynamic(String name) {

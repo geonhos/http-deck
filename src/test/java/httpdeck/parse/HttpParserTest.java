@@ -161,4 +161,38 @@ public class HttpParserTest {
         ParsedFile f = parse("GET http://x/a\nNotAHeader\n");
         contains(f.requests().get(0).error, "헤더");
     }
+
+    @Test
+    public void annotationsAfterRequestLineAreKept() {
+        ParsedFile f = parse("""
+                ### a
+                GET http://x/a
+                # @expect status 201
+                # @tag late
+                // @capture id = $.id
+                Accept: */*
+                """);
+        var r = f.requests().get(0);
+        eq(java.util.List.of("status 201"), r.expects);
+        eq(java.util.List.of("late"), r.tags);
+        eq(1, r.captures.size());
+        eq(1, r.headers.size());
+        eq(null, r.error);
+    }
+
+    @Test
+    public void quotedBodyLineIsNotAHandler() {
+        ParsedFile f = parse("""
+                POST http://x/b
+                Content-Type: text/plain
+
+                line1
+                > quoted text
+                > ./handler.js
+                """);
+        var r = f.requests().get(0);
+        eq("line1\n> quoted text", r.body);
+        eq(1, r.warnings.size());
+        contains(r.warnings.get(0), "handler.js");
+    }
 }

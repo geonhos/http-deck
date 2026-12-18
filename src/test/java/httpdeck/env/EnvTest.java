@@ -68,4 +68,27 @@ public class EnvTest {
         eq(List.of(), e.names());
         isFalse(e.hasFiles(), "no files");
     }
+
+    @Test
+    public void selfReferencingFileVarExpandsOnce() throws Exception {
+        Environments e = Environments.load(dir());
+        // 파일 변수가 같은 이름을 쓰면 그 안의 이름은 환경 값입니다 (끝없이 펼치지 않습니다).
+        Resolver r = new Resolver(Map.of(), Map.of("a", "{{a}}/v1"), e, "dev");
+        Resolver.Resolved res = r.resolve("{{a}}/items");
+        eq("env-priv/v1/items", res.real());
+        eq("***/v1/items", res.masked());
+        eq(java.util.Set.of(), res.missing());
+        // 환경에도 없으면 정의되지 않은 변수입니다.
+        Resolver r2 = new Resolver(Map.of(), Map.of("x", "{{x}}/v1"), e, "dev");
+        eq(java.util.Set.of("x"), r2.resolve("{{x}}").missing());
+    }
+
+    @Test
+    public void brokenPrivateFileErrorHasNoValue() throws Exception {
+        Path d = Files.createTempDirectory("hdenv");
+        Files.writeString(d.resolve("http-client.private.env.json"), "{\"dev\": {\"pin\": 0048213377}}");
+        Environments e = Environments.load(d);
+        eq(1, e.errors().size());
+        notContains(e.errors().get(0), "48213377");
+    }
 }

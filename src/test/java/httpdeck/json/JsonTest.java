@@ -51,4 +51,21 @@ public class JsonTest {
         isTrue(throwsAny(() -> JsonPath.validate("items")) instanceof IllegalArgumentException, "no $");
         isTrue(throwsAny(() -> JsonPath.validate("$.a[x]")) instanceof IllegalArgumentException, "bad index");
     }
+
+    @Test
+    public void rejectsInvalidEscapesAndNumbers() {
+        for (String bad : new String[] {"\"\\u+041\"", "\"\\u00g1\"", "01", "-", "1.", ".5", "1e", "1-2", "--1", "1.2.3"}) {
+            isTrue(throwsAny(() -> Json.parse(bad)) instanceof Json.JsonException, bad);
+        }
+        eq(-0L, Json.parse("-0"));
+        eq(new java.math.BigDecimal("1.5E+3"), Json.parse("1.5e+3"));
+        eq("A", Json.parse("\"\\u0041\""));
+    }
+
+    @Test
+    public void deepNestingIsAnErrorNotACrash() {
+        isTrue(throwsAny(() -> Json.parse("[".repeat(200_000))) instanceof Json.JsonException, "deep array");
+        isTrue(throwsAny(() -> Json.parse("{\"a\":".repeat(100_000))) instanceof Json.JsonException, "deep object");
+        eq(1, ((List<?>) Json.parse("[".repeat(100) + "]".repeat(100))).size());
+    }
 }
