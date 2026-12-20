@@ -1,6 +1,7 @@
 # http-deck
 
-http-deck은 `.http` 파일 폴더를 읽어 브라우저에서 보여 주고 실행하는 로컬 도구입니다.
+http-deck은 로컬에서 `.http` 파일 기반 테스트 환경을 구축하는 도구입니다.
+업무에서 사용할 목적으로 만들었습니다.
 설계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 
 ## 준비
