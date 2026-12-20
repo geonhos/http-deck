@@ -1,0 +1,12 @@
+### 리다이렉트 따라가기
+# @tag checks
+# @expect status 200
+# @expect json $.total == 3
+GET {{baseUrl}}/redirect
+
+### 리다이렉트 그대로 받기
+# @tag checks
+# @no-redirect
+# @expect status 3xx
+# @expect header Location == "/items"
+GET {{baseUrl}}/redirect

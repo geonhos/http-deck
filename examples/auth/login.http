@@ -1,0 +1,28 @@
+### 로그인
+# @tag smoke auth
+# @expect status 200
+# @expect header Set-Cookie exists
+# @expect json $.token exists
+# @expect json $.receivedPassword exists
+# @capture token = $.token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "{{password}}"}
+
+### 내 정보 조회
+# @tag smoke auth
+# @expect status 200
+# @expect json $.email == "qa@example.com"
+# @expect json $.roles contains "qa"
+GET {{baseUrl}}/me
+Authorization: Bearer {{token}}
+
+### 잘못된 비밀번호
+# @tag auth
+# @expect status 401
+# @expect json $.error == "invalid credentials"
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "wrong-password"}

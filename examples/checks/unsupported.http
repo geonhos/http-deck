@@ -1,0 +1,11 @@
+### 응답 핸들러가 있는 요청 (경고만 표시하고 실행)
+# @tag checks
+GET {{baseUrl}}/health
+
+> {%
+    client.global.set("health", response.body);
+%}
+>> ./health.txt
+
+### WebSocket (미지원, 건너뜀)
+WEBSOCKET ws://127.0.0.1:8089/ws

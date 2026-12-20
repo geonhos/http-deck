@@ -1,0 +1,9 @@
+### 상품 등록 (파일 본문)
+# @tag items
+# @expect status 201
+# @expect header Location == "/items/13"
+# @expect json $.name == "포도"
+POST {{baseUrl}}/items
+Content-Type: application/json
+
+< ./new-item.json

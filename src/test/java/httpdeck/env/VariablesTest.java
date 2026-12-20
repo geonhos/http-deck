@@ -1,0 +1,90 @@
+package httpdeck.env;
+
+import httpdeck.testing.Test;
+import httpdeck.testing.TestSupport;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static httpdeck.testing.Assert.assertEquals;
+import static httpdeck.testing.Assert.assertFalse;
+import static httpdeck.testing.Assert.assertTrue;
+
+public class VariablesTest {
+    private Environments sampleEnvs() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.env.json"), """
+                {"$shared": {"a": "shared", "b": "shared", "c": "shared", "d": "shared", "e": "shared", "n": 5},
+                 "dev": {"a": "public", "b": "public", "c": "public", "d": "public"},
+                 "prod": {"x": "1"}}
+                """);
+        TestSupport.write(dir.resolve("http-client.private.env.json"), """
+                {"dev": {"a": "private", "b": "private", "c": "private", "pw": "p@ss word"}}
+                """);
+        return Environments.load(dir);
+    }
+
+    @Test
+    public void priorityCaptureFilePrivatePublicShared() throws Exception {
+        Variables v = sampleEnvs().variables("dev", Map.of("a", "file", "b", "file"), Map.of("a", "capture"));
+        assertEquals("capture", v.lookup("a"));
+        assertEquals("file", v.lookup("b"));
+        assertEquals("private", v.lookup("c"));
+        assertEquals("public", v.lookup("d"));
+        assertEquals("shared", v.lookup("e"));
+        assertEquals("5", v.lookup("n"));
+        assertEquals(null, v.lookup("zzz"));
+    }
+
+    @Test
+    public void envNamesAndFlags() throws Exception {
+        Environments e = sampleEnvs();
+        assertEquals(List.of("dev", "prod"), e.names());
+        assertTrue(e.hasPublicFile() && e.hasPrivateFile(), "both files");
+        assertFalse(e.has("$shared"), "$shared is not an env");
+        Environments none = Environments.load(TestSupport.tempDir());
+        assertEquals(List.of(), none.names());
+        assertFalse(none.hasPublicFile(), "no public file");
+    }
+
+    @Test
+    public void substitutesAndKeepsMissingLiteral() {
+        Variables v = new Variables(List.of(Map.of("host", "h", "path", "/p/{{id}}", "id", "7")));
+        Variables.Result r = v.substitute("http://{{ host }}{{path}}?t={{token}}&u={{missing}}");
+        assertEquals("http://h/p/7?t={{token}}&u={{missing}}", r.text());
+        assertEquals(Set.of("token", "missing"), r.missing());
+    }
+
+    @Test
+    public void dynamicVariables() {
+        Variables v = new Variables(List.of());
+        Variables.Result r = v.substitute("{{$uuid}} {{$timestamp}} {{$randomInt}}");
+        assertTrue(r.missing().isEmpty(), "dynamic vars resolved");
+        String[] parts = r.text().split(" ");
+        assertTrue(parts[0].matches("[0-9a-f-]{36}"), "uuid: " + parts[0]);
+        assertTrue(Math.abs(Long.parseLong(parts[1]) - System.currentTimeMillis() / 1000) < 5, "timestamp");
+        int n = Integer.parseInt(parts[2]);
+        assertTrue(n >= 0 && n < 1000, "randomInt");
+        assertEquals(Set.of("$auth.token"), v.substitute("{{$auth.token}}").missing());
+    }
+
+    @Test
+    public void selfReferenceDoesNotLoopForever() {
+        Variables v = new Variables(List.of(Map.of("a", "x{{a}}")));
+        assertTrue(v.substitute("{{a}}").text().startsWith("xxxx"), "bounded recursion");
+    }
+
+    @Test
+    public void referencedNamesSkipsDynamic() {
+        assertEquals(List.of("a", "b"), Variables.referencedNames("{{a}}/{{$uuid}}/{{ b }}/{{a}}"));
+    }
+
+    @Test
+    public void privateValuesAreSecrets() throws Exception {
+        Masker m = sampleEnvs().masker();
+        assertEquals("pw=*** q=*** j=***", m.mask("pw=p@ss word q=p%40ss+word j=p@ss word"));
+        assertEquals("x=public", m.mask("x=public"));
+    }
+}

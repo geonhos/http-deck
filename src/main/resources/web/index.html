@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>http-deck</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-tab="tree">
+<div id="banner" role="alert" hidden>
+  <span>서버에 연결할 수 없습니다</span>
+  <button type="button" id="retry">다시 시도</button>
+</div>
+<header id="topbar">
+  <strong class="brand">http-deck</strong>
+  <label class="env-label" for="env">환경</label>
+  <select id="env" aria-describedby="envhint"></select>
+  <span id="envhint" class="muted"></span>
+  <button type="button" id="run" class="primary">실행</button>
+  <span id="scope" class="muted" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <button type="button" id="reload">다시 읽기</button>
+  <button type="button" id="histbtn" aria-expanded="false" aria-controls="history">실행 기록</button>
+</header>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<section id="history" aria-label="실행 기록" hidden>
+  <div class="hist-head">
+    <h2>실행 기록</h2>
+    <button type="button" id="histclose">닫기</button>
+  </div>
+  <div id="histsel" class="hist-sel"></div>
+  <ul id="histlist"></ul>
+</section>
+<nav id="tabs" role="tablist" aria-label="화면 전환">
+  <button type="button" role="tab" data-tab="tree" aria-selected="true">탐색</button>
+  <button type="button" role="tab" data-tab="req" aria-selected="false">요청</button>
+  <button type="button" role="tab" data-tab="result" aria-selected="false">결과</button>
+</nav>
+<main id="main">
+  <section id="explorer" class="pane" aria-label="탐색">
+    <input type="search" id="search" placeholder="이름, 메서드, URL 검색" aria-label="요청 검색">
+    <div id="tagbar" role="group" aria-label="태그 필터"></div>
+    <div id="parseerrs"></div>
+    <div id="tree" role="tree" aria-label="요청 트리" aria-multiselectable="false"></div>
+    <div id="treeempty"></div>
+  </section>
+  <section id="request" class="pane" aria-label="요청"></section>
+  <section id="result" class="pane" aria-label="결과"></section>
+</main>
+<footer id="bottombar" aria-live="polite"></footer>
+<script src="app.js"></script>
+</body>
+</html>
