@@ -237,7 +237,9 @@ public class CliIntegrationTest {
 
             // --var beats profile vars
             assertEquals(0, runJar("run", dir.toString(), "--profile", "withvars", "--var", "who=cli").exit());
-            assertContains(sentUrl(lastRun(dir), who), "who=cli");
+            Map<String, Object> varRun = lastRun(dir);
+            assertContains(sentUrl(varRun, who), "who=cli");
+            assertEquals(List.of("who"), varRun.get("overrideNames"));
 
             // --env beats the profile's env (staging would not connect)
             assertEquals(0, runJar("run", dir.toString(), "--profile", "staging", "--env", "dev").exit());

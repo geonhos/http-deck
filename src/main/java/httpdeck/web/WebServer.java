@@ -6,6 +6,7 @@ import httpdeck.env.Environments;
 import httpdeck.env.Masker;
 import httpdeck.env.Variables;
 import httpdeck.group.Folder;
+import httpdeck.group.Profiles;
 import httpdeck.group.Workspace;
 import httpdeck.json.Json;
 import httpdeck.json.JsonException;
@@ -220,11 +221,26 @@ public final class WebServer {
             if (seg.length == 3 && seg[2].equals("rerun-failed")) {
                 require(method, "POST");
                 RunRecord rec = findRun(id);
-                List<RequestSpec> specs = RerunPlanner.plan(rec, workspace, envs);
+                if (!rec.overrideNames.isEmpty()) {
+                    throw new ApiError(400, "--var 값으로 실행한 기록은 UI에서 다시 실행할 수 없습니다. CLI로 다시 실행해 주십시오.");
+                }
+                Map<String, String> vars = Map.of();
+                if (rec.profile != null) {
+                    try {
+                        Profiles.Profile profile = Profiles.load(root).get(rec.profile);
+                        if (profile == null) {
+                            throw new ApiError(400, "프로필 '" + rec.profile + "'이(가) 더 이상 없어 다시 실행할 수 없습니다.");
+                        }
+                        vars = profile.vars();
+                    } catch (Profiles.ProfileException e) {
+                        throw new ApiError(400, "프로필을 읽을 수 없어 다시 실행할 수 없습니다: " + e.getMessage());
+                    }
+                }
+                List<RequestSpec> specs = RerunPlanner.plan(rec, workspace, envs, vars);
                 if (specs.isEmpty()) {
                     throw new ApiError(400, "다시 실행할 실패 요청이 없습니다.");
                 }
-                return Json.obj("runId", startRun(rec.env, "실패만 다시 실행 (" + rec.id + ")", specs));
+                return Json.obj("runId", startRun(rec.env, "실패만 다시 실행 (" + rec.id + ")", specs, rec.profile, vars));
             }
             if (seg.length == 3 && seg[2].equals("stop")) {
                 require(method, "POST");
@@ -384,17 +400,18 @@ public final class WebServer {
             throw new ApiError(400, "실행할 요청이 없습니다.");
         }
         Object scope = m.get("scope");
-        return Json.obj("runId", startRun((String) env, scope == null ? "선택한 " + specs.size() + "개" : scope.toString(), specs));
+        return Json.obj("runId", startRun((String) env, scope == null ? "선택한 " + specs.size() + "개" : scope.toString(), specs, null, Map.of()));
     }
 
-    private String startRun(String env, String scope, List<RequestSpec> specs) {
+    private String startRun(String env, String scope, List<RequestSpec> specs, String profile, Map<String, String> vars) {
         RunRecord rec;
         synchronized (runLock) {
             if (activeRunner != null) {
                 throw new ApiError(409, "이미 실행 중입니다. 끝나거나 중지한 뒤 다시 실행하세요.");
             }
             rec = Runner.newRecord(env, scope, specs);
-            Runner runner = new Runner(workspace, envs, env, timeout);
+            rec.profile = profile;
+            Runner runner = new Runner(workspace, envs, env, vars, timeout);
             activeRun = rec;
             activeRunner = runner;
             runExecutor.submit(() -> {

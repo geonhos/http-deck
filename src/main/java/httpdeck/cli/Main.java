@@ -257,6 +257,7 @@ public final class Main {
         RunStore store = new RunStore(ws.root());
         RunRecord rec = Runner.newRecord(env, scope, specs);
         rec.profile = profile == null ? null : profile.name();
+        rec.overrideNames = List.copyOf(cliVars.keySet());
         store.save(rec);
         OUT.println("실행: " + scope + " · 환경 " + env + " · 요청 " + specs.size() + "개");
         int[] printed = {0};

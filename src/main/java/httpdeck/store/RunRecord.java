@@ -22,6 +22,8 @@ public final class RunRecord {
     public String scope;
     /** Name of the run profile, or null if the run used none. */
     public String profile;
+    /** Names of the {@code --var} values the run used; the values are not stored, they may be secrets. */
+    public List<String> overrideNames = List.of();
     public Instant startedAt;
     public long durationMs;
     public String state = RUNNING;
@@ -58,6 +60,9 @@ public final class RunRecord {
                 "results", list);
         if (profile != null) {
             json.put("profile", profile);
+        }
+        if (!overrideNames.isEmpty()) {
+            json.put("overrideNames", new ArrayList<>(overrideNames));
         }
         return json;
     }
@@ -103,6 +108,9 @@ public final class RunRecord {
         rec.env = (String) m.get("env");
         rec.scope = (String) m.get("scope");
         rec.profile = (String) m.get("profile");
+        if (m.get("overrideNames") instanceof List<?> names) {
+            rec.overrideNames = names.stream().map(String::valueOf).toList();
+        }
         rec.startedAt = Instant.parse((String) m.get("startedAt"));
         rec.durationMs = num(m.get("durationMs"));
         rec.state = (String) m.get("state");
