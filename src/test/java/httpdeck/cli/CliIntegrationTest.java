@@ -10,8 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -173,5 +176,147 @@ public class CliIntegrationTest {
         assertEquals(1, runJar("run", dir.toString(), "--env", "dev", "--timeout", "2").exit(), "error exits 1");
         TestSupport.write(dir.resolve("a.http"), "### only skipped\nWEBSOCKET ws://127.0.0.1:1/\n");
         assertEquals(0, runJar("run", dir.toString(), "--env", "dev").exit(), "only skipped exits 0");
+    }
+
+    private static final String WHO_HTTP = "@who = file\n\n### who\n# @tag pfonly\nGET {{baseUrl}}/echo?who={{who}}\n";
+
+    /** A copy of examples/ with pf/who.http and a profiles file. */
+    private static Path profileDir(int port) throws IOException {
+        Path dir = TestSupport.copyExamples(port);
+        TestSupport.write(dir.resolve("pf/who.http"), WHO_HTTP);
+        TestSupport.write(dir.resolve("httpdeck.profiles.json"), """
+                {
+                  "plain": {"env": "dev", "include": ["pf/"]},
+                  "withvars": {"env": "dev", "include": ["pf"], "vars": {"who": "profile"}},
+                  "staging": {"env": "staging", "include": ["pf/who.http"], "vars": {"who": "profile"}},
+                  "mixed": {"env": "dev", "include": ["pf/", "auth/"], "exclude": ["auth/login.http"]},
+                  "login": {"env": "dev", "include": ["pf/", "auth/"]},
+                  "noenv": {"include": ["pf/"]}
+                }
+                """);
+        return dir;
+    }
+
+    /** The run record written since the previous call for this dir (file names within one second are not ordered). */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> lastRun(Path dir) throws IOException {
+        List<Path> fresh = new ArrayList<>(runFiles(dir));
+        fresh.removeAll(SEEN_RUNS.computeIfAbsent(dir, d -> new HashSet<>()));
+        assertEquals(1, fresh.size(), "exactly one new run record");
+        SEEN_RUNS.get(dir).add(fresh.get(0));
+        return (Map<String, Object>) Json.parse(TestSupport.read(fresh.get(0)));
+    }
+
+    private static final Map<Path, Set<Path>> SEEN_RUNS = new HashMap<>();
+
+    @SuppressWarnings("unchecked")
+    private static String sentUrl(Map<String, Object> run, String requestId) {
+        return (String) ((Map<String, Object>) result(run, requestId).get("request")).get("url");
+    }
+
+    @Test
+    public void profileScopeEnvAndVariablePrecedence() throws Exception {
+        HttpServer api = TestSupport.startFakeApi();
+        try {
+            Path dir = profileDir(api.getAddress().getPort());
+            String who = "pf/who.http#1";
+
+            // file variable only; env comes from the profile
+            Result r = runJar("run", dir.toString(), "--profile", "plain");
+            assertEquals(0, r.exit(), r.output());
+            Map<String, Object> run = lastRun(dir);
+            assertEquals("dev", run.get("env"));
+            assertEquals("프로필: plain", run.get("scope"));
+            assertEquals("plain", run.get("profile"));
+            assertEquals(1, ((List<?>) run.get("results")).size(), "only the profile scope ran");
+            assertContains(sentUrl(run, who), "who=file");
+
+            // profile vars beat file variables
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "withvars").exit());
+            assertContains(sentUrl(lastRun(dir), who), "who=profile");
+
+            // --var beats profile vars
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "withvars", "--var", "who=cli").exit());
+            Map<String, Object> varRun = lastRun(dir);
+            assertContains(sentUrl(varRun, who), "who=cli");
+            assertEquals(List.of("who"), varRun.get("overrideNames"));
+
+            // --env beats the profile's env (staging would not connect)
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "staging", "--env", "dev").exit());
+            assertEquals("dev", lastRun(dir).get("env"));
+
+            // --var without a profile, an empty value, and "=" inside a value
+            assertEquals(0, runJar("run", dir.toString(), "--env", "dev", "--tag", "pfonly", "--var", "who=a=b").exit());
+            Map<String, Object> noProfile = lastRun(dir);
+            assertContains(sentUrl(noProfile, who), "who=a=b");
+            assertEquals("태그: pfonly", noProfile.get("scope"));
+            assertEquals(null, noProfile.get("profile"));
+            assertEquals(0, runJar("run", dir.toString(), "--env", "dev", "--tag", "pfonly", "--var", "who=").exit());
+            assertTrue(sentUrl(lastRun(dir), who).endsWith("who="), "empty --var value");
+        } finally {
+            api.stop(0);
+        }
+    }
+
+    @Test
+    public void tagNarrowsWithinProfileScope() throws Exception {
+        HttpServer api = TestSupport.startFakeApi();
+        try {
+            Path dir = profileDir(api.getAddress().getPort());
+            // smoke requests live in auth/, which "plain" does not include: nothing runs
+            Result none = runJar("run", dir.toString(), "--profile", "plain", "--tag", "smoke");
+            assertEquals(0, none.exit(), none.output());
+            assertContains(none.output(), "실행할 요청이 없습니다");
+            assertEquals(0, runFiles(dir).size(), "empty selection writes no run");
+
+            // login.http is excluded, so smoke within "mixed" is empty as well
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "mixed", "--tag", "smoke").exit());
+            assertEquals(0, runFiles(dir).size());
+
+            // AND with the profile scope; tags among themselves are OR
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "login", "--tag", "smoke").exit());
+            Map<String, Object> run = lastRun(dir);
+            assertEquals("프로필: login · 태그: smoke", run.get("scope"));
+            List<String> ids = ((List<?>) run.get("results")).stream()
+                    .map(o -> (String) ((Map<?, ?>) o).get("requestId")).toList();
+            assertEquals(List.of("auth/login.http#1", "auth/login.http#2"), ids);
+            assertEquals(0, runJar("run", dir.toString(), "--profile", "login", "--tag", "smoke", "--tag", "pfonly").exit());
+            assertEquals(3, ((List<?>) lastRun(dir).get("results")).size());
+        } finally {
+            api.stop(0);
+        }
+    }
+
+    @Test
+    public void profileAndVarErrorsExitTwoWithoutRunning() throws Exception {
+        Path dir = profileDir(8089);
+        Result unknown = runJar("run", dir.toString(), "--profile", "nope");
+        assertEquals(2, unknown.exit());
+        for (String name : List.of("plain", "withvars", "mixed")) {
+            assertContains(unknown.output(), name);
+        }
+        assertEquals(2, runJar("run", dir.toString(), "--profile", "noenv").exit(), "no env anywhere");
+        assertEquals(2, runJar("run", dir.toString(), "--profile", "plain", "--env", "nope").exit(), "unknown env");
+        for (String bad : List.of("novalue", "=x", "")) {
+            assertEquals(2, runJar("run", dir.toString(), "--env", "dev", "--var", bad).exit(), "--var " + bad);
+        }
+        assertEquals(2, runJar("run", dir.toString(), "--env", "dev", "--var").exit(), "--var without value");
+        assertEquals(2, runJar("serve", dir.toString(), "--profile", "plain").exit(), "--profile on serve");
+        assertEquals(2, runJar("serve", dir.toString(), "--var", "a=b").exit(), "--var on serve");
+
+        Path noFile = TestSupport.copyExamples(8089);
+        Result r = runJar("run", noFile.toString(), "--profile", "x", "--env", "dev");
+        assertEquals(2, r.exit());
+        assertContains(r.output(), "없음");
+
+        for (String json : List.of("{bad", "{\"p\": {\"vars\": {\"n\": 1}}}", "{\"p\": {\"include\": [\"/abs/\"]}}",
+                "{\"p\": {\"include\": [\"../x/\"]}}", "{\"p\": {\"include\": [\"typo/\"]}}")) {
+            TestSupport.write(noFile.resolve("httpdeck.profiles.json"), json);
+            Result e = runJar("run", noFile.toString(), "--profile", "p", "--env", "dev");
+            assertEquals(2, e.exit(), json + "\n" + e.output());
+            assertContains(e.output(), "httpdeck.profiles.json: ");
+        }
+        assertEquals(0, runFiles(dir).size());
+        assertEquals(0, runFiles(noFile).size());
     }
 }

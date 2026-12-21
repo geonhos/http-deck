@@ -65,6 +65,27 @@ public class RunStoreTest {
         assertEquals(null, reopened.load("20990101-000000-000000"));
     }
 
+    @Test
+    public void profileAndOverrideNamesRoundTripAndAreOptional() throws Exception {
+        Path dir = TestSupport.tempDir();
+        RunStore store = new RunStore(dir);
+        RunRecord plain = record("20260101-000000-000001", "dev", Instant.parse("2026-01-01T00:00:00Z"), "pass");
+        RunRecord full = record("20260101-000000-000002", "dev", Instant.parse("2026-01-01T00:00:01Z"), "pass");
+        full.profile = "member-dev";
+        full.overrideNames = List.of("who", "n");
+        store.save(plain);
+        store.save(full);
+        String plainText = TestSupport.read(dir.resolve(".httpdeck/runs/" + plain.id + ".json"));
+        assertNotContains(plainText, "\"profile\"");
+        assertNotContains(plainText, "overrideNames");
+        RunStore reopened = new RunStore(dir);
+        assertEquals(null, reopened.load(plain.id).profile);
+        assertEquals(List.of(), reopened.load(plain.id).overrideNames);
+        assertEquals("member-dev", reopened.load(full.id).profile);
+        assertEquals(List.of("who", "n"), reopened.load(full.id).overrideNames);
+        assertEquals(full.toJson(), reopened.load(full.id).toJson());
+    }
+
     /** A planted record whose id is not its file name must not be listed, loaded or used as a save path. */
     @Test
     public void rejectsRecordsWhoseIdIsNotTheirFileName() throws Exception {

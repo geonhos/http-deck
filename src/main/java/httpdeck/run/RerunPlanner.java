@@ -24,6 +24,11 @@ public final class RerunPlanner {
 
     /** Requests to rerun in tree order; empty if the run has no fail or error result. */
     public static List<RequestSpec> plan(RunRecord run, Workspace ws, Environments envs) {
+        return plan(run, ws, envs, Map.of());
+    }
+
+    /** Like {@link #plan(RunRecord, Workspace, Environments)}, resolving variables with the run's profile vars on top. */
+    public static List<RequestSpec> plan(RunRecord run, Workspace ws, Environments envs, Map<String, String> overrides) {
         List<String> order = new ArrayList<>();
         Set<String> needed = new LinkedHashSet<>();
         Deque<String> queue = new ArrayDeque<>();
@@ -40,7 +45,7 @@ public final class RerunPlanner {
             String id = queue.poll();
             RequestSpec spec = ws.request(id);
             int pos = order.indexOf(id);
-            for (String var : usedVars(spec, envs.variables(run.env, ws.fileVars(spec), Map.of()))) {
+            for (String var : usedVars(spec, envs.variables(run.env, overrides, ws.fileVars(spec), Map.of()))) {
                 for (int i = pos - 1; i >= 0; i--) {
                     RequestSpec producer = ws.request(order.get(i));
                     if (producer != null && producer.captures().stream().map(Capture::var).anyMatch(var::equals)) {

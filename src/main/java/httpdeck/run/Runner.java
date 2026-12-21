@@ -62,14 +62,21 @@ public final class Runner {
     private final Workspace workspace;
     private final Environments envs;
     private final String env;
+    private final Map<String, String> overrides;
     private final Duration timeout;
     private final Masker masker;
     private final AtomicBoolean stop = new AtomicBoolean();
 
     public Runner(Workspace workspace, Environments envs, String env, Duration timeout) {
+        this(workspace, envs, env, Map.of(), timeout);
+    }
+
+    /** @param overrides variables that beat file variables and the environment (profile vars, {@code --var}) */
+    public Runner(Workspace workspace, Environments envs, String env, Map<String, String> overrides, Duration timeout) {
         this.workspace = workspace;
         this.envs = envs;
         this.env = env;
+        this.overrides = Map.copyOf(overrides);
         this.timeout = timeout;
         this.masker = envs.masker();
     }
@@ -157,7 +164,7 @@ public final class Runner {
                 entry.error = spec.error().toString();
                 return;
             }
-            Variables vars = envs.variables(env, workspace.fileVars(spec), captures);
+            Variables vars = envs.variables(env, overrides, workspace.fileVars(spec), captures);
             Set<String> missing = new LinkedHashSet<>();
             String url = sub(vars, spec.url(), missing);
             List<Header> headers = new ArrayList<>();

@@ -424,4 +424,62 @@ public class WebApiIntegrationTest {
             stop();
         }
     }
+
+    private String recordFailedWho(String profile, List<String> overrideNames) throws Exception {
+        RunRecord rec = Runner.newRecord("dev", "프로필: p", List.of(Workspace.load(dir).request("pf/who.http#1")));
+        rec.results.get(0).status = "fail";
+        rec.state = RunRecord.DONE;
+        rec.profile = profile;
+        rec.overrideNames = overrideNames;
+        new RunStore(dir).save(rec);
+        return rec.id;
+    }
+
+    @Test
+    public void rerunOfProfileRunUsesProfileVarsAndKeepsProfile() throws Exception {
+        start();
+        try {
+            TestSupport.write(dir.resolve("pf/who.http"), "@who = file\n\n### who\nGET {{baseUrl}}/echo?who={{who}}\n");
+            TestSupport.write(dir.resolve("httpdeck.profiles.json"),
+                    "{\"p\": {\"env\": \"dev\", \"vars\": {\"who\": \"profile-{{apiKey}}\"}}}");
+            json("POST", "/api/reload", null, 200);
+
+            String prev = recordFailedWho("p", List.of());
+            Map<String, Object> run = waitDone((String) json("POST", "/api/runs/" + prev + "/rerun-failed", null, 200).get("runId"));
+            assertEquals("p", run.get("profile"));
+            Map<String, Object> sent = (Map<String, Object>) ((Map<String, Object>) ((List<Object>) run.get("results")).get(0)).get("request");
+            assertContains((String) sent.get("url"), "who=profile-***");
+            assertNotContains(TestSupport.read(dir.resolve(".httpdeck/runs/" + run.get("id") + ".json")), TestSupport.API_KEY);
+
+            // the profile is re-read at rerun time
+            TestSupport.write(dir.resolve("httpdeck.profiles.json"), "{\"other\": {}}");
+            assertContains((String) json("POST", "/api/runs/" + prev + "/rerun-failed", null, 400).get("error"), "'p'");
+            TestSupport.write(dir.resolve("httpdeck.profiles.json"), "{bad");
+            assertContains((String) json("POST", "/api/runs/" + prev + "/rerun-failed", null, 400).get("error"), "httpdeck.profiles.json");
+
+            // a run without a profile still reruns without profile vars
+            String plain = recordFailedWho(null, List.of());
+            Map<String, Object> run2 = waitDone((String) json("POST", "/api/runs/" + plain + "/rerun-failed", null, 200).get("runId"));
+            assertEquals(null, run2.get("profile"));
+            assertContains((String) ((Map<String, Object>) ((Map<String, Object>) ((List<Object>) run2.get("results")).get(0))
+                    .get("request")).get("url"), "who=file");
+            assertNoSecrets();
+        } finally {
+            stop();
+        }
+    }
+
+    @Test
+    public void rerunOfVarRunIsRejected() throws Exception {
+        start();
+        try {
+            TestSupport.write(dir.resolve("pf/who.http"), "### who\nGET {{baseUrl}}/echo?who=1\n");
+            json("POST", "/api/reload", null, 200);
+            String id = recordFailedWho(null, List.of("who"));
+            Map<String, Object> err = json("POST", "/api/runs/" + id + "/rerun-failed", null, 400);
+            assertEquals("--var 값으로 실행한 기록은 UI에서 다시 실행할 수 없습니다. CLI로 다시 실행해 주십시오.", err.get("error"));
+        } finally {
+            stop();
+        }
+    }
 }
