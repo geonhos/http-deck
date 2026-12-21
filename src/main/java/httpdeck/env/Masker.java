@@ -33,7 +33,7 @@ public final class Masker {
         Set<String> plain = new LinkedHashSet<>();
         Set<String> variants = new LinkedHashSet<>();
         for (String s : secrets) {
-            if (s == null || s.isBlank()) {
+            if (!maskable(s)) {
                 continue;
             }
             plain.add(s);
@@ -55,6 +55,17 @@ public final class Masker {
         }
         this.secrets = longestFirst(plain);
         this.needles = longestFirst(variants);
+    }
+
+    /**
+     * Whether a secret is masked. Blank values are not, and neither are values shorter than 4 characters, made only of
+     * digits, or equal to {@code true}, {@code false} or {@code null}: replacing such a value wherever it appears would
+     * corrupt unrelated text (secret {@code 1} turns {@code {"id":1,"count":10}} into invalid JSON in stored runs and
+     * reports). {@link Environments#warnings()} names the variables that are left unmasked this way.
+     */
+    public static boolean maskable(String s) {
+        return s != null && !s.isBlank() && s.length() >= 4 && !s.chars().allMatch(c -> c >= '0' && c <= '9')
+                && !Set.of("true", "false", "null").contains(s);
     }
 
     private static List<String> longestFirst(Set<String> set) {

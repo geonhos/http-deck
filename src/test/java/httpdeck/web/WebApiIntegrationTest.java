@@ -119,6 +119,7 @@ public class WebApiIntegrationTest {
             assertEquals(List.of("dev", "staging"), envs.get("envs"));
             assertEquals("dev", envs.get("defaultEnv"));
             assertEquals(true, envs.get("privateFile"));
+            assertEquals(List.of(), envs.get("warnings"));
 
             Map<String, Object> login = json("GET", "/api/requests/" + enc("auth/login.http#1") + "?env=dev", null, 200);
             Map<String, Object> preview = (Map<String, Object>) login.get("preview");

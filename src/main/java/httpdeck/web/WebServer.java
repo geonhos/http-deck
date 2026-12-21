@@ -302,7 +302,8 @@ public final class WebServer {
     private Map<String, Object> envsJson() {
         Environments e = envs;
         return Json.obj("envs", e.names(), "publicFile", e.hasPublicFile(), "privateFile", e.hasPrivateFile(),
-                "requiredFiles", List.of(Environments.PUBLIC_FILE, Environments.PRIVATE_FILE), "defaultEnv", defaultEnv);
+                "requiredFiles", List.of(Environments.PUBLIC_FILE, Environments.PRIVATE_FILE), "defaultEnv", defaultEnv,
+                "warnings", e.warnings());
     }
 
     private Map<String, Object> requestDetail(String id, String env) {

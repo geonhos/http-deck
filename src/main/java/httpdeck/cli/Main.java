@@ -154,6 +154,7 @@ public final class Main {
     private static int serve(Path dir, int port, String env, Duration timeout, boolean open) throws IOException {
         Environments envs = Environments.load(dir);
         envs.errors().forEach(e -> ERR.println("환경 파일 오류: " + e));
+        envs.warnings().forEach(w -> ERR.println("경고: " + w));
         if (env != null && !envs.has(env)) {
             ERR.println("경고: 환경 '" + env + "'이(가) 환경 파일에 없습니다.");
         }
@@ -195,6 +196,7 @@ public final class Main {
     private static int run(Path dir, String env, List<String> tags, Duration timeout, String report) throws Exception {
         Environments envs = Environments.load(dir);
         envs.errors().forEach(e -> ERR.println("환경 파일 오류: " + e));
+        envs.warnings().forEach(w -> ERR.println("경고: " + w));
         if (!envs.has(env)) {
             throw new UsageException("환경 '" + env + "'이(가) 없습니다. 사용할 수 있는 환경: "
                     + (envs.names().isEmpty() ? "(없음; " + Environments.PUBLIC_FILE + " 필요)" : String.join(", ", envs.names())));

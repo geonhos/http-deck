@@ -155,6 +155,17 @@ public class CliIntegrationTest {
     }
 
     @Test
+    public void warnsAboutSecretsTooShortToMask() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {}}");
+        TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"dev\": {\"pin\": \"7\"}}");
+        TestSupport.write(dir.resolve("a.http"), "### only skipped\nWEBSOCKET ws://127.0.0.1:1/\n");
+        Result r = runJar("run", dir.toString(), "--env", "dev");
+        assertContains(r.output(), "경고: ");
+        assertContains(r.output(), "dev.pin");
+    }
+
+    @Test
     public void connectionErrorsExitOne() throws Exception {
         Path dir = TestSupport.tempDir();
         TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {}}");

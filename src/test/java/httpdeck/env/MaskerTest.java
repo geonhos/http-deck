@@ -24,8 +24,8 @@ public class MaskerTest {
 
     @Test
     public void longestFirstAndBlankIgnored() {
-        Masker m = new Masker(Arrays.asList("abc", "abcdef", "", "  ", null));
-        assertEquals("*** ***", m.mask("abcdef abc"));
+        Masker m = new Masker(Arrays.asList("abcd", "abcdefg", "", "  ", null));
+        assertEquals("*** ***", m.mask("abcdefg abcd"));
         assertEquals("plain text", m.mask("plain text"));
         assertEquals(null, m.mask(null));
     }
@@ -77,6 +77,18 @@ public class MaskerTest {
         assertEquals("\"***\"", m.maskBody("\"p\\\\u0026ss+w'rd\""));
         assertEquals("42", m.maskBody("42"));
         assertEquals("null", m.maskBody("null"));
+    }
+
+    /** Short, digit-only and true/false/null secrets would corrupt bodies such as {@code {"id":1}}, so they are not masked. */
+    @Test
+    public void shortAndLiteralLikeSecretsAreNotNeedles() {
+        Masker m = new Masker(List.of("1", "10", "abc", "12345", "true", "null", "S3CRET-x"));
+        String body = "{\"id\":1,\"count\":10,\"n\":12345,\"ok\":true,\"z\":null,\"s\":\"abc\"}";
+        assertEquals(body, m.mask(body));
+        assertEquals(body, m.maskBody(body));
+        assertEquals("{\"p\":\"***\",\"id\":1}", m.maskBody("{\"p\":\"S3CRET-x\",\"id\":1}"));
+        assertEquals(List.of(false, false, false, false, false, true, true),
+                List.of("1", "abc", "12345", "false", "null", "abcd", "a1234").stream().map(Masker::maskable).toList());
     }
 
     @Test

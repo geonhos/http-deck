@@ -24,6 +24,7 @@ public final class Environments {
     private final boolean publicFile;
     private final boolean privateFile;
     private final List<String> errors;
+    private final List<String> warnings = new ArrayList<>();
     private final Masker masker;
 
     private Environments(Map<String, Map<String, String>> pub, Map<String, Map<String, String>> priv,
@@ -34,8 +35,18 @@ public final class Environments {
         this.privateFile = privateFile;
         this.errors = List.copyOf(errors);
         List<String> secrets = new ArrayList<>();
-        priv.values().forEach(m -> secrets.addAll(m.values()));
+        List<String> unmasked = new ArrayList<>();
+        priv.forEach((env, vars) -> vars.forEach((name, value) -> {
+            secrets.add(value);
+            if (!value.isBlank() && !Masker.maskable(value)) {
+                unmasked.add(env + "." + name);
+            }
+        }));
         this.masker = new Masker(secrets);
+        if (!unmasked.isEmpty()) {
+            warnings.add(PRIVATE_FILE + "의 값이 4자 미만이거나 숫자뿐이거나 true/false/null이라 가리지 않습니다: "
+                    + String.join(", ", unmasked));
+        }
     }
 
     public static Environments load(Path root) {
@@ -97,7 +108,12 @@ public final class Environments {
         return errors;
     }
 
-    /** Masks every value that came from the private file. */
+    /** Problems that do not stop loading, such as private values too short to mask ({@link Masker#maskable}). */
+    public List<String> warnings() {
+        return List.copyOf(warnings);
+    }
+
+    /** Masks every maskable value that came from the private file. */
     public Masker masker() {
         return masker;
     }
