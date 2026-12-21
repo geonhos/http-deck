@@ -163,6 +163,7 @@ Authorization: Bearer {{token}}
 - `<dir>/http-client.env.json`과 `<dir>/http-client.private.env.json`을 읽습니다.
 - 형식은 JetBrains와 같습니다. `{"dev": {"baseUrl": "..."}, "$shared": {...}}`입니다.
 - 변수 우선순위는 높은 순서로 `@capture`, 파일 변수, private 환경, 공개 환경, private `$shared`, 공개 `$shared`입니다. private `$shared`는 공개 환경보다 낮고 공개 `$shared`보다 높습니다.
+- `@capture` 값은 문자 그대로 넣고, 그 안의 `{{...}}`는 풀지 않습니다.
 - private 파일에서 온 값은 비밀값입니다.
 - 비밀값은 UI, 실행 기록, 리포트에 `***`로 가립니다. 실제 요청에만 씁니다.
 - 4자 미만이거나 `true`, `false`, `null`인 비밀값은 가리지 않고, 시작할 때 그 변수 이름을 경고로 보여 줍니다. 숫자로만 된 비밀값은 앞뒤에 숫자가 붙지 않은 곳에서만 가립니다. JSON 숫자 값이면 문자열 `"***"`로 바꿉니다.

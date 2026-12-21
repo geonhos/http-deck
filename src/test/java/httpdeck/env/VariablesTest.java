@@ -116,6 +116,17 @@ public class VariablesTest {
     }
 
     @Test
+    public void capturedValuesAreLiteral() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"dev\": {\"apiKey\": \"sk-secret-value\"}}");
+        Variables v = Environments.load(dir).variables("dev", Map.of(), Map.of("t", "{{apiKey}}", "u", "{{nope"));
+        Variables.Result r = v.substitute("a={{t}} b={{u}}");
+        assertEquals("a={{apiKey}} b={{nope", r.text());
+        assertTrue(r.missing().isEmpty(), "no false missing: " + r.missing());
+        assertEquals("{{apiKey}}", v.lookup("t"));
+    }
+
+    @Test
     public void referencedNamesSkipsDynamic() {
         assertEquals(List.of("a", "b"), Variables.referencedNames("{{a}}/{{$uuid}}/{{ b }}/{{a}}"));
     }

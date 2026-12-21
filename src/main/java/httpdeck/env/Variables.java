@@ -20,14 +20,25 @@ public final class Variables {
     public record Result(String text, Set<String> missing) {
     }
 
+    private final Map<String, String> literal;
     private final List<Map<String, String>> layers;
 
     /** @param layers highest priority first */
     public Variables(List<Map<String, String>> layers) {
+        this(Map.of(), layers);
+    }
+
+    /** @param literal highest priority; its values are substituted as-is and never expanded again */
+    public Variables(Map<String, String> literal, List<Map<String, String>> layers) {
+        this.literal = Map.copyOf(literal);
         this.layers = List.copyOf(layers);
     }
 
     public String lookup(String name) {
+        String lit = literal.get(name);
+        if (lit != null) {
+            return lit;
+        }
         for (Map<String, String> layer : layers) {
             String v = layer.get(name);
             if (v != null) {
@@ -49,6 +60,9 @@ public final class Variables {
         while (m.find()) {
             String name = m.group(1);
             String value = dynamic(name);
+            if (value == null) {
+                value = literal.get(name);
+            }
             if (value == null) {
                 value = lookup(name);
                 if (value != null && value.contains("{{")) {

@@ -118,11 +118,10 @@ public final class Environments {
         return masker;
     }
 
-    /** Lookup with priority: captures, file variables, private env, public env, private $shared, public $shared. */
+    /** Lookup with priority: captures (literal, never expanded), file variables, private env, public env, private $shared, public $shared. */
     public Variables variables(String env, Map<String, String> fileVars, Map<String, String> captures) {
         Map<String, String> none = Map.of();
-        return new Variables(List.of(
-                captures,
+        return new Variables(captures, List.of(
                 fileVars,
                 env == null ? none : priv.getOrDefault(env, none),
                 env == null ? none : pub.getOrDefault(env, none),
