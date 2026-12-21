@@ -57,6 +57,16 @@ public class VariablesTest {
     }
 
     @Test
+    public void publicEnvBeatsPrivateShared() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {\"k\": \"pd\"}, \"$shared\": {\"j\": \"us\"}}");
+        TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"$shared\": {\"k\": \"ps\", \"j\": \"ps\"}}");
+        Variables v = Environments.load(dir).variables("dev", Map.of(), Map.of());
+        assertEquals("pd", v.lookup("k"));
+        assertEquals("ps", v.lookup("j"));
+    }
+
+    @Test
     public void envNamesAndFlags() throws Exception {
         Environments e = sampleEnvs();
         assertEquals(List.of("dev", "prod"), e.names());
@@ -91,7 +101,29 @@ public class VariablesTest {
     @Test
     public void selfReferenceDoesNotLoopForever() {
         Variables v = new Variables(List.of(Map.of("a", "x{{a}}")));
-        assertTrue(v.substitute("{{a}}").text().startsWith("xxxx"), "bounded recursion");
+        Variables.Result r = v.substitute("{{a}}");
+        assertEquals(Set.of("a (순환 참조)"), r.missing());
+    }
+
+    @Test
+    public void mutualAndIndirectCyclesAreReported() {
+        Variables v = new Variables(List.of(Map.of("a", "{{b}}", "b", "{{a}}", "base", "{{base}}/v1", "ok", "{{id}}", "id", "7")));
+        assertFalse(v.substitute("{{a}}").missing().isEmpty(), "a<->b cycle");
+        assertEquals(Set.of("base (순환 참조)"), v.substitute("x {{base}}").missing());
+        Variables.Result fine = v.substitute("{{ok}}-{{ok}}");
+        assertEquals("7-7", fine.text());
+        assertTrue(fine.missing().isEmpty(), "repeated non-cyclic reference is fine");
+    }
+
+    @Test
+    public void capturedValuesAreLiteral() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"dev\": {\"apiKey\": \"sk-secret-value\"}}");
+        Variables v = Environments.load(dir).variables("dev", Map.of(), Map.of("t", "{{apiKey}}", "u", "{{nope"));
+        Variables.Result r = v.substitute("a={{t}} b={{u}}");
+        assertEquals("a={{apiKey}} b={{nope", r.text());
+        assertTrue(r.missing().isEmpty(), "no false missing: " + r.missing());
+        assertEquals("{{apiKey}}", v.lookup("t"));
     }
 
     @Test

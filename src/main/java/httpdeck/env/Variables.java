@@ -20,14 +20,25 @@ public final class Variables {
     public record Result(String text, Set<String> missing) {
     }
 
+    private final Map<String, String> literal;
     private final List<Map<String, String>> layers;
 
     /** @param layers highest priority first */
     public Variables(List<Map<String, String>> layers) {
+        this(Map.of(), layers);
+    }
+
+    /** @param literal highest priority; its values are substituted as-is and never expanded again */
+    public Variables(Map<String, String> literal, List<Map<String, String>> layers) {
+        this.literal = Map.copyOf(literal);
         this.layers = List.copyOf(layers);
     }
 
     public String lookup(String name) {
+        String lit = literal.get(name);
+        if (lit != null) {
+            return lit;
+        }
         for (Map<String, String> layer : layers) {
             String v = layer.get(name);
             if (v != null) {
@@ -39,20 +50,31 @@ public final class Variables {
 
     public Result substitute(String text) {
         Set<String> missing = new LinkedHashSet<>();
-        String out = text == null ? null : substitute(text, missing, 0);
+        String out = text == null ? null : substitute(text, missing, new ArrayList<>());
         return new Result(out, missing);
     }
 
-    private String substitute(String text, Set<String> missing, int depth) {
+    private String substitute(String text, Set<String> missing, List<String> resolving) {
         Matcher m = REF.matcher(text);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             String name = m.group(1);
             String value = dynamic(name);
             if (value == null) {
+                value = literal.get(name);
+            }
+            if (value == null) {
                 value = lookup(name);
-                if (value != null && depth < MAX_DEPTH && value.contains("{{")) {
-                    value = substitute(value, missing, depth + 1);
+                if (value != null && value.contains("{{")) {
+                    if (resolving.contains(name) || resolving.size() >= MAX_DEPTH) {
+                        missing.add(name + " (순환 참조)");
+                        m.appendReplacement(sb, Matcher.quoteReplacement(m.group()));
+                        continue;
+                    } else {
+                        resolving.add(name);
+                        value = substitute(value, missing, resolving);
+                        resolving.remove(resolving.size() - 1);
+                    }
                 }
             }
             if (value == null) {
