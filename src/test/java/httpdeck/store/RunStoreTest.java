@@ -7,6 +7,8 @@ import httpdeck.parse.Header;
 import httpdeck.testing.Test;
 import httpdeck.testing.TestSupport;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +16,9 @@ import java.util.Map;
 
 import static httpdeck.testing.Assert.assertContains;
 import static httpdeck.testing.Assert.assertEquals;
+import static httpdeck.testing.Assert.assertFalse;
 import static httpdeck.testing.Assert.assertNotContains;
+import static httpdeck.testing.Assert.assertThrows;
 import static httpdeck.testing.Assert.assertTrue;
 
 public class RunStoreTest {
@@ -59,6 +63,26 @@ public class RunStoreTest {
         assertEquals(1, reopened.list().size());
         assertEquals(null, reopened.load("../../etc/passwd"));
         assertEquals(null, reopened.load("20990101-000000-000000"));
+    }
+
+    /** A planted record whose id is not its file name must not be listed, loaded or used as a save path. */
+    @Test
+    public void rejectsRecordsWhoseIdIsNotTheirFileName() throws Exception {
+        Path dir = TestSupport.tempDir().resolve("ws");
+        Path runs = dir.resolve(".httpdeck/runs");
+        RunRecord escaping = record("../../escaped", "dev", Instant.parse("2026-12-01T12:00:00Z"), "pass");
+        TestSupport.write(runs.resolve("20261201-120000-abcdef.json"), Json.pretty(escaping.toJson()));
+        RunRecord other = record("20261201-120000-000001", "dev", Instant.parse("2026-12-01T12:00:00Z"), "pass");
+        TestSupport.write(runs.resolve("20261201-120000-000002.json"), Json.pretty(other.toJson()));
+
+        RunStore store = new RunStore(dir);
+        assertEquals(List.of(), store.list());
+        assertEquals(null, store.load("20261201-120000-abcdef"));
+        assertEquals(null, store.load("20261201-120000-000002"));
+        assertThrows(IOException.class, () -> store.save(escaping));
+        assertFalse(Files.exists(dir.resolve("escaped.json")), "nothing written outside the runs folder");
+        assertFalse(Files.exists(dir.getParent().resolve("escaped.json")), "nothing written outside the workspace");
+        assertEquals(List.of(), store.list());
     }
 
     @Test
