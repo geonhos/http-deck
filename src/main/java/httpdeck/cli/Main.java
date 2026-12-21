@@ -3,6 +3,8 @@ package httpdeck.cli;
 import httpdeck.assertion.AssertionResult;
 import httpdeck.env.Environments;
 import httpdeck.env.Masker;
+import httpdeck.group.Profiles;
+import httpdeck.group.Profiles.ProfileException;
 import httpdeck.group.Workspace;
 import httpdeck.parse.RequestSpec;
 import httpdeck.run.Runner;
@@ -23,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,7 +35,8 @@ public final class Main {
     private static final String USAGE = """
             사용법:
               java -jar httpdeck.jar serve <dir> [--port 7878] [--env <name>] [--timeout <초>] [--no-open]
-              java -jar httpdeck.jar run <dir> --env <name> [--tag <tag>]... [--timeout <초>] [--report <file.html>]""";
+              java -jar httpdeck.jar run <dir> [--env <name>] [--profile <name>] [--var <name=value>]... [--tag <tag>]... [--timeout <초>] [--report <file.html>]
+              (run은 --env나 프로필의 env 중 하나가 필요합니다. --env가 프로필의 env보다 우선합니다.)""";
 
     private static final PrintStream OUT = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
     private static final PrintStream ERR = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
@@ -54,6 +58,9 @@ public final class Main {
         } catch (UsageException e) {
             ERR.println("오류: " + e.getMessage());
             ERR.println(USAGE);
+            code = 2;
+        } catch (ProfileException e) {
+            ERR.println("오류: " + e.getMessage());
             code = 2;
         } catch (Exception e) {
             ERR.println("오류: " + e.getMessage());
@@ -86,6 +93,8 @@ public final class Main {
         int timeoutSec = 30;
         boolean open = true;
         String report = null;
+        String profile = null;
+        Map<String, String> vars = new LinkedHashMap<>();
         List<String> tags = new ArrayList<>();
         for (int i = 2; i < args.length; i++) {
             String opt = args[i];
@@ -110,6 +119,23 @@ public final class Main {
                     }
                     tags.add(value(args, ++i, opt));
                 }
+                case "--profile" -> {
+                    if (!command.equals("run")) {
+                        throw new UsageException("--profile은 run에서만 씁니다.");
+                    }
+                    profile = value(args, ++i, opt);
+                }
+                case "--var" -> {
+                    if (!command.equals("run")) {
+                        throw new UsageException("--var는 run에서만 씁니다.");
+                    }
+                    String kv = value(args, ++i, opt);
+                    int eq = kv.indexOf('=');
+                    if (eq < 1) {
+                        throw new UsageException("--var는 name=value 형식이어야 합니다: " + kv);
+                    }
+                    vars.put(kv.substring(0, eq), kv.substring(eq + 1));
+                }
                 case "--report" -> {
                     if (!command.equals("run")) {
                         throw new UsageException("--report는 run에서만 씁니다.");
@@ -123,10 +149,22 @@ public final class Main {
         if (command.equals("serve")) {
             return serve(dir, port, env, timeout, open);
         }
-        if (env == null) {
-            throw new UsageException("run에는 --env <name>이 필요합니다.");
+        Profiles.Profile selected = null;
+        if (profile != null) {
+            Profiles profiles = Profiles.load(dir);
+            selected = profiles.get(profile);
+            if (selected == null) {
+                throw new UsageException("프로필 '" + profile + "'이(가) 없습니다. 사용할 수 있는 프로필: "
+                        + (profiles.names().isEmpty() ? "(없음; " + Profiles.FILE + " 필요)" : String.join(", ", profiles.names())));
+            }
         }
-        return run(dir, env, tags, timeout, report);
+        if (env == null && selected != null) {
+            env = selected.env();
+        }
+        if (env == null) {
+            throw new UsageException("run에는 --env <name>이 필요합니다. (프로필에 env가 있으면 생략할 수 있습니다.)");
+        }
+        return run(dir, env, selected, vars, tags, timeout, report);
     }
 
     private static String value(String[] args, int i, String opt) throws UsageException {
@@ -193,7 +231,8 @@ public final class Main {
 
     // ---- run ----
 
-    private static int run(Path dir, String env, List<String> tags, Duration timeout, String report) throws Exception {
+    private static int run(Path dir, String env, Profiles.Profile profile, Map<String, String> cliVars, List<String> tags,
+                           Duration timeout, String report) throws Exception {
         Environments envs = Environments.load(dir);
         envs.errors().forEach(e -> ERR.println("환경 파일 오류: " + e));
         envs.warnings().forEach(w -> ERR.println("경고: " + w));
@@ -203,18 +242,25 @@ public final class Main {
         }
         Masker masker = envs.masker();
         Workspace ws = Workspace.load(dir);
-        List<RequestSpec> specs = tags.isEmpty() ? List.copyOf(ws.requests()) : ws.withAnyTag(tags);
+        List<RequestSpec> specs = profile == null ? List.copyOf(ws.requests()) : profile.select(ws);
+        if (!tags.isEmpty()) {
+            specs = specs.stream().filter(r -> r.tags().stream().anyMatch(tags::contains)).toList();
+        }
+        String tagText = "태그: " + String.join(", ", tags);
+        String scope = profile == null ? tags.isEmpty() ? "전체" : tagText
+                : "프로필: " + profile.name() + (tags.isEmpty() ? "" : " · " + tagText);
         if (specs.isEmpty()) {
-            ERR.println("경고: 실행할 요청이 없습니다" + (tags.isEmpty() ? "." : " (태그: " + String.join(", ", tags) + ")."));
+            ERR.println("경고: 실행할 요청이 없습니다 (" + scope + ").");
             return 0;
         }
-        String scope = tags.isEmpty() ? "전체" : "태그: " + String.join(", ", tags);
+        Map<String, String> vars = profile == null ? cliVars : profile.varsWith(cliVars);
         RunStore store = new RunStore(ws.root());
         RunRecord rec = Runner.newRecord(env, scope, specs);
+        rec.profile = profile == null ? null : profile.name();
         store.save(rec);
         OUT.println("실행: " + scope + " · 환경 " + env + " · 요청 " + specs.size() + "개");
         int[] printed = {0};
-        new Runner(ws, envs, env, timeout).run(rec, specs, r -> {
+        new Runner(ws, envs, env, vars, timeout).run(rec, specs, r -> {
             synchronized (r) {
                 while (printed[0] < r.results.size() && !ResultEntry.PENDING.equals(r.results.get(printed[0]).status)) {
                     printResult(r.results.get(printed[0]++), masker);

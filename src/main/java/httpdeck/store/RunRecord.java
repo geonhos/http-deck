@@ -20,6 +20,8 @@ public final class RunRecord {
     public String id;
     public String env;
     public String scope;
+    /** Name of the run profile, or null if the run used none. */
+    public String profile;
     public Instant startedAt;
     public long durationMs;
     public String state = RUNNING;
@@ -44,7 +46,7 @@ public final class RunRecord {
         for (ResultEntry r : results) {
             list.add(resultJson(r));
         }
-        return Json.obj(
+        Map<String, Object> json = Json.obj(
                 "id", id,
                 "env", env,
                 "scope", scope,
@@ -54,6 +56,10 @@ public final class RunRecord {
                 "progress", Json.obj("done", done(), "total", (long) results.size(), "current", current),
                 "counts", counts(),
                 "results", list);
+        if (profile != null) {
+            json.put("profile", profile);
+        }
+        return json;
     }
 
     private static Map<String, Object> resultJson(ResultEntry r) {
@@ -96,6 +102,7 @@ public final class RunRecord {
         rec.id = (String) m.get("id");
         rec.env = (String) m.get("env");
         rec.scope = (String) m.get("scope");
+        rec.profile = (String) m.get("profile");
         rec.startedAt = Instant.parse((String) m.get("startedAt"));
         rec.durationMs = num(m.get("durationMs"));
         rec.state = (String) m.get("state");
