@@ -57,6 +57,17 @@ public class VariablesTest {
     }
 
     @Test
+    public void overridesBeatFileVarsAndEnvButNotCaptures() throws Exception {
+        Variables v = sampleEnvs().variables("dev", Map.of("a", "override", "b", "override", "c", "override"),
+                Map.of("b", "file", "c", "file", "d", "file"), Map.of("a", "capture"));
+        assertEquals("capture", v.lookup("a"));
+        assertEquals("override", v.lookup("b"));
+        assertEquals("override", v.lookup("c"));
+        assertEquals("file", v.lookup("d"));
+        assertEquals("shared", v.lookup("e"));
+    }
+
+    @Test
     public void publicEnvBeatsPrivateShared() throws Exception {
         Path dir = TestSupport.tempDir();
         TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {\"k\": \"pd\"}, \"$shared\": {\"j\": \"us\"}}");
