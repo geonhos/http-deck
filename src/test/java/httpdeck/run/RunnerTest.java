@@ -220,6 +220,44 @@ public class RunnerTest {
         }
     }
 
+    /** A deeply nested JSON response is a failed check, not a crash: the run goes on and finishes. */
+    @Test
+    public void deeplyNestedJsonResponseDoesNotAbortRun() throws Exception {
+        byte[] deep = "[".repeat(50_000).getBytes(StandardCharsets.UTF_8);
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/deep", ex -> {
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, deep.length);
+            ex.getResponseBody().write(deep);
+            ex.close();
+        });
+        server.createContext("/ok", ex -> {
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        server.start();
+        try {
+            Path dir = TestSupport.tempDir();
+            TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {}}");
+            TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"dev\": {\"pw\": \"deep-secret\"}}");
+            TestSupport.write(dir.resolve("a.http"), """
+                    ### deep
+                    # @expect json $ exists
+                    # @capture x = $.a
+                    GET http://127.0.0.1:%1$d/deep
+
+                    ### after
+                    GET http://127.0.0.1:%1$d/ok
+                    """.formatted(server.getAddress().getPort()));
+            RunRecord rec = run(dir, "dev", Duration.ofSeconds(5));
+            assertEquals(RunRecord.DONE, rec.state);
+            assertEquals("fail", rec.results.get(0).status);
+            assertEquals("pass", rec.results.get(1).status);
+        } finally {
+            server.stop(0);
+        }
+    }
+
     /** A {@code < file} body must stay inside the workspace; a binary file is sent byte for byte. */
     @Test
     public void bodyFileMustStayInsideWorkspaceAndIsSentAsBytes() throws Exception {

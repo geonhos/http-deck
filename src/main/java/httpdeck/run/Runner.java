@@ -283,7 +283,7 @@ public final class Runner {
             entry.response = new ReceivedResponse(response.statusCode(), respHeaders, stored, truncated);
             entry.timeMs = timeMs;
             entry.status = passed ? "pass" : "fail";
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
             fail(entry, "내부 오류: " + e);
         } finally {
             for (String w : warnings) {
