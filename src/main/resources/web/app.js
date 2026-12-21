@@ -222,7 +222,7 @@
       for (const e of list) sel.append(h('option', { value: e, text: e }));
       sel.value = S.env;
       sel.disabled = false;
-      hint.textContent = '';
+      hint.textContent = ((S.envs && S.envs.warnings) || []).map((w) => '⚠ ' + w).join(' ');
     }
   }
 

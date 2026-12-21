@@ -13,8 +13,12 @@ import java.util.Map;
  * {@code Long}/{@code BigInteger}/{@code Double}, {@code Boolean} and {@code null}.
  */
 public final class Json {
+    /** Deepest nesting of objects and arrays accepted, so hostile input cannot overflow the stack. */
+    public static final int MAX_DEPTH = 512;
+
     private final String text;
     private int pos;
+    private int depth;
 
     private Json(String text) {
         this.text = text;
@@ -109,10 +113,18 @@ public final class Json {
         }
         char c = text.charAt(pos);
         switch (c) {
-            case '{':
-                return readObject();
-            case '[':
-                return readArray();
+            case '{': {
+                enter();
+                Map<String, Object> map = readObject();
+                depth--;
+                return map;
+            }
+            case '[': {
+                enter();
+                List<Object> list = readArray();
+                depth--;
+                return list;
+            }
             case '"':
                 return readString();
             case 't':
@@ -129,6 +141,12 @@ public final class Json {
                     return readNumber();
                 }
                 throw error("unexpected character '" + c + "'");
+        }
+    }
+
+    private void enter() {
+        if (++depth > MAX_DEPTH) {
+            throw error("nesting deeper than " + MAX_DEPTH);
         }
     }
 

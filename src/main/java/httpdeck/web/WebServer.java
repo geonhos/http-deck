@@ -28,7 +28,6 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -303,7 +302,8 @@ public final class WebServer {
     private Map<String, Object> envsJson() {
         Environments e = envs;
         return Json.obj("envs", e.names(), "publicFile", e.hasPublicFile(), "privateFile", e.hasPrivateFile(),
-                "requiredFiles", List.of(Environments.PUBLIC_FILE, Environments.PRIVATE_FILE), "defaultEnv", defaultEnv);
+                "requiredFiles", List.of(Environments.PUBLIC_FILE, Environments.PRIVATE_FILE), "defaultEnv", defaultEnv,
+                "warnings", e.warnings());
     }
 
     private Map<String, Object> requestDetail(String id, String env) {
@@ -324,9 +324,10 @@ public final class WebServer {
         }
         String body = r.body() == null ? null : substitute(vars, r.body(), unresolved);
         if (r.bodyFile() != null) {
-            Path file = ws.root().resolve(r.file()).getParent().resolve(r.bodyFile()).normalize();
             try {
-                body = Files.readString(file, StandardCharsets.UTF_8);
+                body = Workspace.bodyText(ws.readBodyFile(r));
+            } catch (Workspace.OutsideRootException ex) {
+                body = "< " + r.bodyFile() + " (" + ex.getMessage() + ")";
             } catch (IOException ex) {
                 body = "< " + r.bodyFile() + " (파일을 읽을 수 없습니다)";
             }

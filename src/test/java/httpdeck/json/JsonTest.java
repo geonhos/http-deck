@@ -47,6 +47,14 @@ public class JsonTest {
     }
 
     @Test
+    public void rejectsTooDeepNesting() {
+        assertThrows(JsonException.class, () -> Json.parse("[".repeat(100_000)));
+        assertThrows(JsonException.class, () -> Json.parse("{\"a\":".repeat(100_000)));
+        assertThrows(JsonException.class, () -> Json.parse("[".repeat(513) + "]".repeat(513)));
+        assertTrue(Json.parse("[".repeat(512) + "]".repeat(512)) instanceof List<?>, "512 levels still parse");
+    }
+
+    @Test
     public void writesCompactAndRoundTrips() {
         Map<String, Object> m = Json.obj("s", "x\"y\n", "n", 3L, "d", 1.5, "b", true, "z", null, "l", List.of(1L, "two"));
         String text = Json.write(m);

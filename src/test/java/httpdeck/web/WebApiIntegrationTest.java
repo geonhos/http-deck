@@ -119,6 +119,7 @@ public class WebApiIntegrationTest {
             assertEquals(List.of("dev", "staging"), envs.get("envs"));
             assertEquals("dev", envs.get("defaultEnv"));
             assertEquals(true, envs.get("privateFile"));
+            assertEquals(List.of(), envs.get("warnings"));
 
             Map<String, Object> login = json("GET", "/api/requests/" + enc("auth/login.http#1") + "?env=dev", null, 200);
             Map<String, Object> preview = (Map<String, Object>) login.get("preview");
@@ -253,6 +254,38 @@ public class WebApiIntegrationTest {
         }
     }
 
+    /** The preview shows an error instead of a {@code < file} body outside the folder. */
+    @Test
+    public void previewRefusesBodyFileOutsideFolder() throws Exception {
+        start();
+        try {
+            Path outside = TestSupport.tempDir().resolve("secret.txt");
+            TestSupport.write(outside, "OUTSIDE-SECRET");
+            TestSupport.write(dir.resolve("escape.http"), """
+                    ### relative
+                    POST http://127.0.0.1:1/
+
+                    < ../%s/secret.txt
+
+                    ### absolute
+                    POST http://127.0.0.1:1/
+
+                    < %s
+                    """.formatted(outside.getParent().getFileName(), outside.toAbsolutePath()));
+            json("POST", "/api/reload", null, 200);
+            for (String id : List.of("escape.http#1", "escape.http#2")) {
+                Map<String, Object> detail = json("GET", "/api/requests/" + enc(id), null, 200);
+                String body = (String) ((Map<String, Object>) detail.get("preview")).get("body");
+                assertContains(body, "작업 폴더 밖");
+                assertNotContains(body, "OUTSIDE-SECRET");
+            }
+            Map<String, Object> inside = json("GET", "/api/requests/" + enc("items/create.http#1"), null, 200);
+            assertContains((String) ((Map<String, Object>) inside.get("preview")).get("body"), "포도");
+        } finally {
+            stop();
+        }
+    }
+
     private void assertNoSecrets() throws Exception {
         List<String> texts = new ArrayList<>(bodies);
         Path runs = dir.resolve(".httpdeck/runs");
@@ -307,6 +340,27 @@ public class WebApiIntegrationTest {
                     assertEquals("round " + round + " note " + i, stored.results.get(i).note, "note " + i + " in round " + round);
                 }
             }
+        } finally {
+            stop();
+        }
+    }
+
+    /** A run saved as "running" by an earlier server that was killed is served as stopped, so the UI stops polling. */
+    @Test
+    public void staleRunningRunFromEarlierProcessIsStopped() throws Exception {
+        api = TestSupport.startFakeApi();
+        dir = TestSupport.copyExamples(api.getAddress().getPort());
+        RunRecord stale = Runner.newRecord("dev", "seed", List.copyOf(Workspace.load(dir).requests()).subList(0, 2));
+        stale.results.get(0).status = "pass";
+        new RunStore(dir).save(stale);
+        server = new WebServer(dir, 0, "dev", Duration.ofSeconds(10));
+        server.start();
+        try {
+            Map<String, Object> listed = (Map<String, Object>) ((List<Object>) json("GET", "/api/runs", null, 200).get("runs")).get(0);
+            assertEquals("stopped", listed.get("state"));
+            Map<String, Object> run = json("GET", "/api/runs/" + stale.id, null, 200);
+            assertEquals("stopped", run.get("state"));
+            assertEquals(List.of("pass", "skipped"), List.copyOf(statusById(run).values()));
         } finally {
             stop();
         }

@@ -8,6 +8,8 @@ import httpdeck.parse.RequestSpec;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -114,6 +116,38 @@ public final class Workspace {
 
     public HttpFile file(String path) {
         return filesByPath.get(path);
+    }
+
+    /** A {@code < file} body that resolves outside the folder; nothing was read. */
+    public static final class OutsideRootException extends IOException {
+        OutsideRootException() {
+            super("작업 폴더 밖의 파일이라 읽지 않았습니다");
+        }
+    }
+
+    /**
+     * Reads the {@code < file} body of a request. The path is relative to the request's .http file and, with symlinks
+     * resolved, must stay inside the folder; otherwise {@link OutsideRootException} is thrown and nothing is read.
+     */
+    public byte[] readBodyFile(RequestSpec r) throws IOException {
+        Path file = root.resolve(r.file()).getParent().resolve(r.bodyFile()).normalize();
+        if (!file.startsWith(root)) {
+            throw new OutsideRootException();
+        }
+        Path real = file.toRealPath();
+        if (!real.startsWith(root.toRealPath())) {
+            throw new OutsideRootException();
+        }
+        return Files.readAllBytes(real);
+    }
+
+    /** A body file's text for display: the UTF-8 text, or a placeholder if the bytes are not valid UTF-8. */
+    public static String bodyText(byte[] bytes) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            return "(UTF-8이 아닌 본문, " + bytes.length + "바이트)";
+        }
     }
 
     /** File variables of the file that holds the request. */

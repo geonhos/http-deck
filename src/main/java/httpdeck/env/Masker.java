@@ -28,12 +28,19 @@ public final class Masker {
 
     private final List<String> secrets;
     private final List<String> needles;
+    /** Digit-only secrets, matched only where no digit sits on either side; they have no escaped forms. */
+    private final List<Pattern> digitSecrets;
 
     public Masker(Collection<String> secrets) {
         Set<String> plain = new LinkedHashSet<>();
         Set<String> variants = new LinkedHashSet<>();
+        Set<String> digits = new LinkedHashSet<>();
         for (String s : secrets) {
-            if (s == null || s.isBlank()) {
+            if (!maskable(s)) {
+                continue;
+            }
+            if (isDigits(s)) {
+                digits.add(s);
                 continue;
             }
             plain.add(s);
@@ -55,6 +62,24 @@ public final class Masker {
         }
         this.secrets = longestFirst(plain);
         this.needles = longestFirst(variants);
+        this.digitSecrets = longestFirst(digits).stream()
+                .map(d -> Pattern.compile("(?<![0-9])" + Pattern.quote(d) + "(?![0-9])")).toList();
+    }
+
+    /**
+     * Whether a secret is masked. Blank values are not, and neither are values shorter than 4 characters or equal to
+     * {@code true}, {@code false} or {@code null}: replacing such a value wherever it appears would corrupt unrelated
+     * text (secret {@code 1} turns {@code {"id":1,"count":10}} into invalid JSON in stored runs and reports).
+     * {@link Environments#warnings()} names the variables that are left unmasked this way. A digit-only secret (PIN,
+     * OTP, account number) is masked, but only where no digit sits on either side, so {@code 482913} is masked in
+     * {@code pin=482913} and left alone inside {@code 1734820482913}; a JSON number equal to it becomes {@code "***"}.
+     */
+    public static boolean maskable(String s) {
+        return s != null && !s.isBlank() && s.length() >= 4 && !Set.of("true", "false", "null").contains(s);
+    }
+
+    private static boolean isDigits(String s) {
+        return s.chars().allMatch(c -> c >= '0' && c <= '9');
     }
 
     private static List<String> longestFirst(Set<String> set) {
@@ -78,7 +103,7 @@ public final class Masker {
     }
 
     public String mask(String text) {
-        if (text == null || needles.isEmpty()) {
+        if (text == null || (needles.isEmpty() && digitSecrets.isEmpty())) {
             return text;
         }
         String out = maskEscaped(text);
@@ -86,6 +111,9 @@ public final class Masker {
             if (out.contains(n)) {
                 out = out.replace(n, MASK);
             }
+        }
+        for (Pattern p : digitSecrets) {
+            out = p.matcher(out).replaceAll(MASK);
         }
         return out;
     }
@@ -172,7 +200,7 @@ public final class Masker {
      * re-serialized.
      */
     public String maskBody(String text) {
-        if (text == null || needles.isEmpty()) {
+        if (text == null || (needles.isEmpty() && digitSecrets.isEmpty())) {
             return text;
         }
         try {
@@ -200,6 +228,9 @@ public final class Masker {
             List<Object> out = new ArrayList<>();
             list.forEach(v -> out.add(maskTree(v)));
             return out;
+        }
+        if (value instanceof Number n && digitSecrets.stream().anyMatch(p -> p.matcher(Json.write(n)).find())) {
+            return MASK; // a string, so the re-serialized body stays valid JSON
         }
         return value;
     }
