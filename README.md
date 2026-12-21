@@ -43,12 +43,43 @@ UI에서 할 수 있는 일:
 ## UI 없이 실행
 
 ```sh
-java -jar dist/httpdeck.jar run <폴더> --env <환경> [--tag <태그>]... [--timeout <초>] [--report <파일.html>]
+java -jar dist/httpdeck.jar run <폴더> [--env <환경>] [--profile <이름>] [--var <이름=값>]... [--tag <태그>]... [--timeout <초>] [--report <파일.html>]
 ```
 
 - `--tag`는 여러 번 쓸 수 있습니다. 태그 중 하나라도 있는 요청을 실행합니다. 없으면 전체를 실행합니다.
 - `--report`를 주면 HTML 리포트를 저장합니다.
+- `--var <이름=값>`은 여러 번 쓸 수 있고, 그 값으로 변수를 덮어씁니다. 값은 가려지지 않습니다. 비밀값은 `http-client.private.env.json`에 두세요.
+- `--profile <이름>`은 [실행 프로필](#실행-프로필)을 적용합니다.
 - `fail`이나 `error`가 하나라도 있으면 종료 코드는 1입니다. `pass`와 `skipped`만 있으면 0입니다. CI에서 그대로 쓸 수 있습니다.
+
+### 실행 프로필
+
+자주 쓰는 실행 설정(환경, 범위, 변수 값)을 `<폴더>/httpdeck.profiles.json`에 이름을 붙여 저장합니다. 파일은 없어도 됩니다.
+
+```json
+{
+  "member-dev": {
+    "env": "dev",
+    "include": ["member/", "order/create.http"],
+    "exclude": ["member/slow.http"],
+    "vars": { "baseUrl": "http://localhost:8080" }
+  }
+}
+```
+
+```sh
+java -jar dist/httpdeck.jar run <폴더> --profile member-dev [--env <환경>] [--var <이름=값>]... [--tag <태그>]...
+```
+
+- 필드는 모두 선택입니다. `include`가 없거나 비어 있으면 모든 요청을 실행합니다.
+- 경로는 `<폴더>` 기준이고 `/`로 씁니다. `/`로 끝나거나 폴더 이름이면 그 폴더 전체이고, 아니면 `.http` 파일입니다.
+- `exclude`가 `include`보다 우선합니다. 요청은 트리 순서대로 실행합니다.
+- 절대 경로, `..`, 폴더나 파일과 맞지 않는 경로, 문자열이 아닌 `vars` 값은 오류이며 종료 코드 2입니다.
+- `--env`를 주면 프로필의 `env`보다 우선합니다. 둘 다 없으면 오류입니다.
+- `--tag`는 프로필 범위 안에서 다시 좁힙니다. 태그끼리는 OR입니다.
+- 변수는 `@capture`, `--var`, 프로필 `vars`, 파일 변수, private 환경, 공개 환경, private `$shared`, 공개 `$shared` 순서로 먼저 찾은 값을 씁니다.
+- `vars`와 `--var` 값은 비밀값이 아니라서 가려지지 않습니다. 비밀값은 `http-client.private.env.json`에 두세요.
+- 실행 기록의 범위에는 `프로필: member-dev`처럼 프로필 이름이 남습니다.
 
 ## `.http` 파일 작성
 
@@ -156,7 +187,7 @@ Authorization: Bearer {{token}}
 }
 ```
 
-- 변수는 `@capture`, 파일 변수, private 환경, 공개 환경, `$shared` 순서로 먼저 찾은 값을 씁니다.
+- 변수는 `@capture`, `--var`, 프로필 `vars`, 파일 변수, private 환경, 공개 환경, `$shared` 순서로 먼저 찾은 값을 씁니다.
 - private 파일의 값은 비밀값입니다. UI, 실행 기록, 리포트에는 `***`로 가려지고 실제 요청에만 쓰입니다.
 - `http-client.private.env.json`은 저장소에 커밋하지 마세요.
 
