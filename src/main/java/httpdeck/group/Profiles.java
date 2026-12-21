@@ -149,7 +149,10 @@ public final class Profiles {
             if (!(o instanceof String s) || s.isEmpty()) {
                 throw new ProfileException(where + field + "의 항목은 비어 있지 않은 문자열이어야 합니다.");
             }
-            if (s.startsWith("/") || s.contains("\\") || s.matches("^[A-Za-z]:.*")) {
+            if (s.contains("\\")) {
+                throw new ProfileException(where + field + "에 역슬래시(\\)는 쓸 수 없습니다. /로 구분하세요: " + s);
+            }
+            if (s.startsWith("/") || s.matches("^[A-Za-z]:.*")) {
                 throw new ProfileException(where + field + "에 절대 경로는 쓸 수 없습니다: " + s);
             }
             for (String seg : s.split("/", -1)) {
@@ -157,7 +160,11 @@ public final class Profiles {
                     throw new ProfileException(where + field + "에 '..'는 쓸 수 없습니다: " + s);
                 }
             }
-            paths.add(s.startsWith("./") ? s.substring(2) : s);
+            String path = s.startsWith("./") ? s.substring(2) : s;
+            if (path.isEmpty()) {
+                throw new ProfileException(where + field + "의 경로가 비어 있습니다: " + s);
+            }
+            paths.add(path);
         }
         return List.copyOf(paths);
     }

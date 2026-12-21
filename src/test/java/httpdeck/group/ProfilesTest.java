@@ -109,6 +109,27 @@ public class ProfilesTest {
     }
 
     @Test
+    public void folderPathsDoNotMatchSiblingWithSamePrefix() throws Exception {
+        Path dir = workspace(null);
+        TestSupport.write(dir.resolve("members/m.http"), "### m\nGET http://x/m\n");
+        for (String path : List.of("member/", "member")) {
+            TestSupport.write(dir.resolve(Profiles.FILE), "{\"p\": {\"include\": [\"" + path + "\"]}}");
+            List<String> ids = Profiles.load(dir).get("p").select(Workspace.load(dir)).stream().map(RequestSpec::id).toList();
+            assertEquals(List.of("member/deep/d.http#1", "member/list.http#1", "member/slow.http#1"), ids, path);
+        }
+        TestSupport.write(dir.resolve(Profiles.FILE), "{\"p\": {\"exclude\": [\"member\"]}}");
+        assertTrue(Profiles.load(dir).get("p").select(Workspace.load(dir)).stream().anyMatch(r -> r.file().equals("members/m.http")),
+                "exclude member does not drop members/");
+    }
+
+    @Test
+    public void pathErrorMessagesAreSpecific() throws Exception {
+        assertContains(loadError("{\"p\": {\"include\": [\"./\"]}}"), "비어 있습니다");
+        assertContains(loadError("{\"p\": {\"include\": [\"member\\\\a.http\"]}}"), "역슬래시");
+        assertContains(loadError("{\"p\": {\"include\": [\"/a.http\"]}}"), "절대 경로");
+    }
+
+    @Test
     public void overridesWinOverProfileVars() throws Exception {
         Path dir = workspace("{\"p\": {\"vars\": {\"a\": \"1\", \"b\": \"2\"}}}");
         Profile p = Profiles.load(dir).get("p");
