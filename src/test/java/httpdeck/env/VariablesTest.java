@@ -101,7 +101,18 @@ public class VariablesTest {
     @Test
     public void selfReferenceDoesNotLoopForever() {
         Variables v = new Variables(List.of(Map.of("a", "x{{a}}")));
-        assertTrue(v.substitute("{{a}}").text().startsWith("xxxx"), "bounded recursion");
+        Variables.Result r = v.substitute("{{a}}");
+        assertEquals(Set.of("a (순환 참조)"), r.missing());
+    }
+
+    @Test
+    public void mutualAndIndirectCyclesAreReported() {
+        Variables v = new Variables(List.of(Map.of("a", "{{b}}", "b", "{{a}}", "base", "{{base}}/v1", "ok", "{{id}}", "id", "7")));
+        assertFalse(v.substitute("{{a}}").missing().isEmpty(), "a<->b cycle");
+        assertEquals(Set.of("base (순환 참조)"), v.substitute("x {{base}}").missing());
+        Variables.Result fine = v.substitute("{{ok}}-{{ok}}");
+        assertEquals("7-7", fine.text());
+        assertTrue(fine.missing().isEmpty(), "repeated non-cyclic reference is fine");
     }
 
     @Test

@@ -39,11 +39,11 @@ public final class Variables {
 
     public Result substitute(String text) {
         Set<String> missing = new LinkedHashSet<>();
-        String out = text == null ? null : substitute(text, missing, 0);
+        String out = text == null ? null : substitute(text, missing, new ArrayList<>());
         return new Result(out, missing);
     }
 
-    private String substitute(String text, Set<String> missing, int depth) {
+    private String substitute(String text, Set<String> missing, List<String> resolving) {
         Matcher m = REF.matcher(text);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
@@ -51,8 +51,16 @@ public final class Variables {
             String value = dynamic(name);
             if (value == null) {
                 value = lookup(name);
-                if (value != null && depth < MAX_DEPTH && value.contains("{{")) {
-                    value = substitute(value, missing, depth + 1);
+                if (value != null && value.contains("{{")) {
+                    if (resolving.contains(name) || resolving.size() >= MAX_DEPTH) {
+                        missing.add(name + " (순환 참조)");
+                        m.appendReplacement(sb, Matcher.quoteReplacement(m.group()));
+                        continue;
+                    } else {
+                        resolving.add(name);
+                        value = substitute(value, missing, resolving);
+                        resolving.remove(resolving.size() - 1);
+                    }
                 }
             }
             if (value == null) {
