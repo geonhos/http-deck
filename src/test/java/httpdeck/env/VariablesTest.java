@@ -57,6 +57,16 @@ public class VariablesTest {
     }
 
     @Test
+    public void publicEnvBeatsPrivateShared() throws Exception {
+        Path dir = TestSupport.tempDir();
+        TestSupport.write(dir.resolve("http-client.env.json"), "{\"dev\": {\"k\": \"pd\"}, \"$shared\": {\"j\": \"us\"}}");
+        TestSupport.write(dir.resolve("http-client.private.env.json"), "{\"$shared\": {\"k\": \"ps\", \"j\": \"ps\"}}");
+        Variables v = Environments.load(dir).variables("dev", Map.of(), Map.of());
+        assertEquals("pd", v.lookup("k"));
+        assertEquals("ps", v.lookup("j"));
+    }
+
+    @Test
     public void envNamesAndFlags() throws Exception {
         Environments e = sampleEnvs();
         assertEquals(List.of("dev", "prod"), e.names());
