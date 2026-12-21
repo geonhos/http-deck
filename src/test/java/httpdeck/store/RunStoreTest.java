@@ -85,6 +85,23 @@ public class RunStoreTest {
         assertEquals(List.of(), store.list());
     }
 
+    /** A run left "running" by a process that ended mid-run reads back as stopped, its pending requests as skipped. */
+    @Test
+    public void staleRunningRecordLoadsAsStopped() throws Exception {
+        Path dir = TestSupport.tempDir();
+        RunRecord rec = record("20260101-000000-00000a", "dev", Instant.parse("2026-01-01T00:00:00Z"), "pass", "pending", "pending");
+        rec.state = RunRecord.RUNNING;
+        new RunStore(dir).save(rec);
+
+        RunStore next = new RunStore(dir);
+        assertEquals(RunRecord.STOPPED, next.summary(rec.id).state());
+        RunRecord loaded = next.load(rec.id);
+        assertEquals(RunRecord.STOPPED, loaded.state);
+        assertEquals(List.of("pass", "skipped", "skipped"), loaded.results.stream().map(r -> r.status).toList());
+        assertEquals(null, loaded.results.get(0).error);
+        assertContains(loaded.results.get(1).error, "종료");
+    }
+
     @Test
     public void runIdFormat() {
         assertTrue(RunStore.newRunId(Instant.now()).matches("\\d{8}-\\d{6}-[0-9a-f]{6}"), "run id format");

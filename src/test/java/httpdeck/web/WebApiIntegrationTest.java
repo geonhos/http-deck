@@ -344,6 +344,27 @@ public class WebApiIntegrationTest {
         }
     }
 
+    /** A run saved as "running" by an earlier server that was killed is served as stopped, so the UI stops polling. */
+    @Test
+    public void staleRunningRunFromEarlierProcessIsStopped() throws Exception {
+        api = TestSupport.startFakeApi();
+        dir = TestSupport.copyExamples(api.getAddress().getPort());
+        RunRecord stale = Runner.newRecord("dev", "seed", List.copyOf(Workspace.load(dir).requests()).subList(0, 2));
+        stale.results.get(0).status = "pass";
+        new RunStore(dir).save(stale);
+        server = new WebServer(dir, 0, "dev", Duration.ofSeconds(10));
+        server.start();
+        try {
+            Map<String, Object> listed = (Map<String, Object>) ((List<Object>) json("GET", "/api/runs", null, 200).get("runs")).get(0);
+            assertEquals("stopped", listed.get("state"));
+            Map<String, Object> run = json("GET", "/api/runs/" + stale.id, null, 200);
+            assertEquals("stopped", run.get("state"));
+            assertEquals(List.of("pass", "skipped"), List.copyOf(statusById(run).values()));
+        } finally {
+            stop();
+        }
+    }
+
     /** Raw HTTP/1.1 exchange, so the Host header can be anything; returns the status code. */
     private int rawStatus(String method, String path, String host, String contentType, String body) throws Exception {
         byte[] b = body.getBytes(StandardCharsets.UTF_8);

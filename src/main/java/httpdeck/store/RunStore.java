@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 /** Run records under {@code <root>/.httpdeck/runs/<runId>.json}, with an in-memory summary index. */
 public final class RunStore {
     private static final Pattern RUN_ID = Pattern.compile("\\d{8}-\\d{6}-[0-9a-f]{6}");
+    private static final String INTERRUPTED = "http-deck이 실행 도중 종료되어 실행하지 않았습니다.";
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     /** What the index keeps about a run. */
@@ -103,9 +104,24 @@ public final class RunStore {
         return id.equals(rec.id) ? rec : null;
     }
 
+    /**
+     * Reads a stored run. A run in progress in this process is served from memory, never read back from disk, so a
+     * stored "running" run was left by a process that ended mid-run: it reads as stopped, its pending requests as
+     * skipped.
+     */
     @SuppressWarnings("unchecked")
     private static RunRecord readFile(Path p) throws IOException {
-        return RunRecord.fromJson((Map<String, Object>) Json.parse(Files.readString(p, StandardCharsets.UTF_8)));
+        RunRecord rec = RunRecord.fromJson((Map<String, Object>) Json.parse(Files.readString(p, StandardCharsets.UTF_8)));
+        if (RunRecord.RUNNING.equals(rec.state)) {
+            rec.state = RunRecord.STOPPED;
+            for (ResultEntry r : rec.results) {
+                if (ResultEntry.PENDING.equals(r.status)) {
+                    r.status = "skipped";
+                    r.error = INTERRUPTED;
+                }
+            }
+        }
+        return rec;
     }
 
     private void index(RunRecord rec) {
