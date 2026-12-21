@@ -44,7 +44,7 @@ public final class Environments {
         }));
         this.masker = new Masker(secrets);
         if (!unmasked.isEmpty()) {
-            warnings.add(PRIVATE_FILE + "의 값이 4자 미만이거나 숫자뿐이거나 true/false/null이라 가리지 않습니다: "
+            warnings.add(PRIVATE_FILE + "의 값이 4자 미만이거나 true/false/null이라 가리지 않습니다: "
                     + String.join(", ", unmasked));
         }
     }

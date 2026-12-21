@@ -1,5 +1,6 @@
 package httpdeck.env;
 
+import httpdeck.json.Json;
 import httpdeck.testing.Test;
 
 import java.util.Arrays;
@@ -79,16 +80,30 @@ public class MaskerTest {
         assertEquals("null", m.maskBody("null"));
     }
 
-    /** Short, digit-only and true/false/null secrets would corrupt bodies such as {@code {"id":1}}, so they are not masked. */
+    /** Short and true/false/null secrets would corrupt bodies such as {@code {"id":1}}, so they are not masked. */
     @Test
     public void shortAndLiteralLikeSecretsAreNotNeedles() {
-        Masker m = new Masker(List.of("1", "10", "abc", "12345", "true", "null", "S3CRET-x"));
-        String body = "{\"id\":1,\"count\":10,\"n\":12345,\"ok\":true,\"z\":null,\"s\":\"abc\"}";
+        Masker m = new Masker(List.of("1", "10", "abc", "true", "null", "S3CRET-x"));
+        String body = "{\"id\":1,\"count\":10,\"ok\":true,\"z\":null,\"s\":\"abc\"}";
         assertEquals(body, m.mask(body));
         assertEquals(body, m.maskBody(body));
         assertEquals("{\"p\":\"***\",\"id\":1}", m.maskBody("{\"p\":\"S3CRET-x\",\"id\":1}"));
-        assertEquals(List.of(false, false, false, false, false, true, true),
+        assertEquals(List.of(false, false, true, false, false, true, true),
                 List.of("1", "abc", "12345", "false", "null", "abcd", "a1234").stream().map(Masker::maskable).toList());
+    }
+
+    /** A digit-only secret (PIN, OTP, account number) is masked only where no digit sits on either side. */
+    @Test
+    public void digitOnlySecretsAreMaskedOnDigitBoundaries() {
+        Masker m = new Masker(List.of("482913"));
+        String body = m.maskBody("{\"pin\":\"482913\",\"n\":482913,\"ts\":1734820482913}");
+        assertEquals("{\"pin\":\"***\",\"n\":\"***\",\"ts\":1734820482913}", body);
+        Json.parse(body);
+        assertEquals("{\"n\":\"***\",\"m\":\"***\"}", m.maskBody("{\"n\": -482913, \"m\": 482913.0}"));
+        assertEquals("pin=***&x=1", m.mask("pin=482913&x=1"));
+        assertEquals("pin=***", m.mask("pin=482913"));
+        assertEquals("1734820482913 4829130", m.mask("1734820482913 4829130"));
+        assertEquals("not json ***", m.maskBody("not json 482913"));
     }
 
     @Test

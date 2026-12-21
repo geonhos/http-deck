@@ -35,11 +35,12 @@ public class VariablesTest {
         Environments envs = Environments.load(dir);
         assertEquals(1, envs.warnings().size());
         String w = envs.warnings().get(0);
-        for (String name : List.of("dev.pin", "dev.flag", "dev.port", "$shared.k")) {
+        for (String name : List.of("dev.pin", "dev.flag", "$shared.k")) {
             assertTrue(w.contains(name), "warning names " + name + ": " + w);
         }
-        assertFalse(w.contains("long-secret") || w.contains("8080") || w.contains("dev.pw"), "no values, no maskable names: " + w);
+        assertFalse(w.contains("long-secret") || w.contains("dev.pw") || w.contains("dev.port"), "no values, no maskable names: " + w);
         assertEquals("{\"pin\":7,\"pw\":\"***\"}", envs.masker().mask("{\"pin\":7,\"pw\":\"long-secret\"}"));
+        assertEquals("port=***&x=18080", envs.masker().mask("port=8080&x=18080"));
         assertEquals(List.of(), sampleEnvs().warnings());
     }
 

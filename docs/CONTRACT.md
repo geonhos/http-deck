@@ -64,7 +64,7 @@ Request ids in paths are `encodeURIComponent`-encoded (`/` -> `%2F`, `#` -> `%23
 {"envs": ["dev", "staging"], "publicFile": true, "privateFile": true,
  "requiredFiles": ["http-client.env.json", "http-client.private.env.json"], "defaultEnv": "dev", "warnings": []}
 ```
-`defaultEnv` is the `--env` flag value or null. `warnings` names private variables left unmasked because their value is shorter than 4 characters, only digits, or `true`/`false`/`null` (values are never included).
+`defaultEnv` is the `--env` flag value or null. `warnings` names private variables left unmasked because their value is shorter than 4 characters or `true`/`false`/`null` (values are never included). Digit-only values of 4+ characters are masked where no digit sits on either side.
 
 ### `GET /api/requests/{id}?env=dev`
 ```json
