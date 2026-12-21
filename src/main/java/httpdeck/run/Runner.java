@@ -33,8 +33,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -167,15 +165,20 @@ public final class Runner {
                 headers.add(new Header(sub(vars, h.name(), missing), sub(vars, h.value(), missing)));
             }
             String body = spec.body() == null ? null : sub(vars, spec.body(), missing);
+            byte[] fileBody = null;
             if (spec.bodyFile() != null) {
-                Path file = workspace.root().resolve(spec.file()).getParent().resolve(spec.bodyFile()).normalize();
                 try {
-                    body = Files.readString(file, StandardCharsets.UTF_8);
+                    fileBody = workspace.readBodyFile(spec);
+                } catch (Workspace.OutsideRootException e) {
+                    entry.request = sent(spec.method(), url, headers, "< " + spec.bodyFile());
+                    fail(entry, "본문 파일을 읽지 않았습니다: " + spec.bodyFile() + " (" + e.getMessage() + ", 요청을 보내지 않았습니다)");
+                    return;
                 } catch (IOException e) {
                     entry.request = sent(spec.method(), url, headers, "< " + spec.bodyFile());
                     fail(entry, "본문 파일을 읽을 수 없습니다: " + spec.bodyFile());
                     return;
                 }
+                body = Workspace.bodyText(fileBody);
             }
             entry.request = sent(spec.method(), url, headers, body);
             if (!missing.isEmpty()) {
@@ -205,7 +208,8 @@ public final class Runner {
                     warnings.add("헤더 " + h.name() + "을(를) 보낼 수 없어 뺐습니다: " + e.getMessage());
                 }
             }
-            builder.method(spec.method(), body == null ? HttpRequest.BodyPublishers.noBody()
+            builder.method(spec.method(), fileBody != null ? HttpRequest.BodyPublishers.ofByteArray(fileBody)
+                    : body == null ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
 
             long sentAt = System.nanoTime();

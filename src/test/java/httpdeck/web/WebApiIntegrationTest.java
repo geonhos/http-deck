@@ -253,6 +253,38 @@ public class WebApiIntegrationTest {
         }
     }
 
+    /** The preview shows an error instead of a {@code < file} body outside the folder. */
+    @Test
+    public void previewRefusesBodyFileOutsideFolder() throws Exception {
+        start();
+        try {
+            Path outside = TestSupport.tempDir().resolve("secret.txt");
+            TestSupport.write(outside, "OUTSIDE-SECRET");
+            TestSupport.write(dir.resolve("escape.http"), """
+                    ### relative
+                    POST http://127.0.0.1:1/
+
+                    < ../%s/secret.txt
+
+                    ### absolute
+                    POST http://127.0.0.1:1/
+
+                    < %s
+                    """.formatted(outside.getParent().getFileName(), outside.toAbsolutePath()));
+            json("POST", "/api/reload", null, 200);
+            for (String id : List.of("escape.http#1", "escape.http#2")) {
+                Map<String, Object> detail = json("GET", "/api/requests/" + enc(id), null, 200);
+                String body = (String) ((Map<String, Object>) detail.get("preview")).get("body");
+                assertContains(body, "작업 폴더 밖");
+                assertNotContains(body, "OUTSIDE-SECRET");
+            }
+            Map<String, Object> inside = json("GET", "/api/requests/" + enc("items/create.http#1"), null, 200);
+            assertContains((String) ((Map<String, Object>) inside.get("preview")).get("body"), "포도");
+        } finally {
+            stop();
+        }
+    }
+
     private void assertNoSecrets() throws Exception {
         List<String> texts = new ArrayList<>(bodies);
         Path runs = dir.resolve(".httpdeck/runs");

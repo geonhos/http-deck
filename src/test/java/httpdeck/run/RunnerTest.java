@@ -15,6 +15,7 @@ import httpdeck.testing.TestSupport;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -214,6 +215,62 @@ public class RunnerTest {
                 assertNotContains(out, "u0026ss");
                 assertNotContains(reveal(out), secret);
             }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    /** A {@code < file} body must stay inside the workspace; a binary file is sent byte for byte. */
+    @Test
+    public void bodyFileMustStayInsideWorkspaceAndIsSentAsBytes() throws Exception {
+        byte[] binary = {(byte) 0xff, 0, (byte) 0x80, 'a', (byte) 0xc3};
+        List<byte[]> received = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", ex -> {
+            received.add(ex.getRequestBody().readAllBytes());
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        server.start();
+        try {
+            Path outer = TestSupport.tempDir();
+            Path secret = outer.resolve("secret.txt");
+            TestSupport.write(secret, "OUTSIDE-SECRET");
+            Path dir = outer.resolve("ws");
+            TestSupport.write(dir.resolve("sub/a.http"), """
+                    ### relative escape
+                    POST http://127.0.0.1:%1$d/
+
+                    < ../../secret.txt
+
+                    ### absolute escape
+                    POST http://127.0.0.1:%1$d/
+
+                    < %2$s
+
+                    ### symlink escape
+                    POST http://127.0.0.1:%1$d/
+
+                    < link.txt
+
+                    ### binary inside
+                    POST http://127.0.0.1:%1$d/
+
+                    < ../bin.dat
+                    """.formatted(server.getAddress().getPort(), secret.toAbsolutePath()));
+            Files.createSymbolicLink(dir.resolve("sub/link.txt"), secret);
+            Files.write(dir.resolve("bin.dat"), binary);
+            RunRecord rec = run(dir, null, Duration.ofSeconds(5));
+            for (int i = 0; i < 3; i++) {
+                ResultEntry r = rec.results.get(i);
+                assertEquals("error", r.status, r.name);
+                assertContains(r.error, "작업 폴더 밖");
+                assertEquals(null, r.response);
+            }
+            assertNotContains(Json.write(rec.toJson()), "OUTSIDE-SECRET");
+            assertEquals("pass", rec.results.get(3).status);
+            assertEquals(1, received.size(), "only the request inside the workspace was sent");
+            assertTrue(java.util.Arrays.equals(binary, received.get(0)), "binary body sent unchanged");
         } finally {
             server.stop(0);
         }
